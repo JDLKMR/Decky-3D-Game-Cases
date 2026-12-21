@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.12.3
+Update from 1.12.2: install the new zip the same way as before. Your looks, wears, names and settings are kept.
+
+### Where the cartridge or disc sits in its case (insert and eject animation)
+- **NES, SNES, N64, GB, GBC, GBA and 3DS** now sit in the middle of the case (they sat above the middle).
+- **GCN and DS** now sit a little below the middle of the case (about 61% of the way down).
+- **Switch and Switch 2** sit lower still (about 72% of the way down).
+- The recess in the tray, the copy that sits in the case when it opens and the one that lifts out all use the same place, so they stay lined up. The other discs are where they were.
+
+### Inside of the front cover
+- When the case opens, the inside of the front cover is now solid, in the same color as the tray (the Case Interior Color, which on Automatic follows the preset's frame color), instead of a see-through sleeve. The game's front cover no longer shows faintly through it.
+- The inner face of the spine, and the narrow strip of the case between it and the tray, are now the inside color too, instead of the frame color. The frame color is only visible around the outer edges of the open case (top, bottom and right), for example the white frame of the DS case.
+  The outside of the spine keeps its own color.
+
+### Animated covers and logos in the insert and eject animation
+- An animated logo (or cover) could fail to load in time: the logo was only waited for 0.8 s (the cover 1.5 s), and a big animated file that was late meant the disc or cartridge got the fitted cover instead (or no cover at all). It now waits up to 3 s for the logo and for a cover that is not on screen, so a slow file no longer decides the result.
+- An **animated** WebP, GIF or APNG is turned into a **still copy** (its first frame) for the print on the disc or cartridge. It does not move there, and it is ready before the animation starts, so it cannot arrive late. The case itself still shows the cover as it is.
+- The first frame is **cut from the start of the file as it arrives, and reading stops there**, so a big animation (several MB) is not read to the end, decoded or re-encoded: the still is ready in a fraction of the time the animated file itself needed to load. (A WebP whose frame is cut down to its visible part is put back in its place on the full picture. A file that cannot be cut this way is read whole and its first frame is drawn instead.)
+- Whether a picture is animated is found out from its first bytes, so **ordinary covers and logos are used exactly as before** and the animation starts as soon as it did: JPEGs are not even checked, a still PNG or WebP is recognized from its first few dozen bytes, and nothing is redrawn or re-encoded. The cover is only waited for when the disc or cartridge actually prints it (Cover and Fit modes, or the Logo mode when there is no logo).
+- If a still copy cannot be made, the picture is used as before, so nothing is ever blank.
+- A logo or cover that is not there is still skipped at once, so games without a custom logo do not wait.
+
 ## 1.12.2
 Update from 1.12.1: install the new zip the same way as before. Your looks, wears, names and settings are kept.
 

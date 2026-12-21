@@ -1762,7 +1762,7 @@ class DocWatch {
 // One temporary layer above the page, removed again when the animation ends; nothing stays behind.
 // The case and the disc (or game card) are printed with the game's own cover art.
 
-export interface InsertSrc { rect: { left: number; top: number; width: number; height: number } | null; art: string; logo?: string; look: Look }
+export interface InsertSrc { rect: { left: number; top: number; width: number; height: number } | null; art: string; logo?: string; printArt?: string /* a still copy of the cover for the print on the disc or cartridge (art itself is used when none) */; look: Look }
 /** eject: the same scene played backwards (the disc comes out of the slot and back into the case, which closes).
  *  tear: a sealed game's first launch, the shrink-wrap is ripped off before the case opens. */
 export interface InsertOpts { eject?: boolean; tear?: boolean; speed?: number; artMode?: InsertArt }
@@ -1892,24 +1892,216 @@ function artLayers(doc: Document, mode: InsertArt, art: string, logo: string, di
   return out;
 }
 
-/** Loads all addresses at once and calls back with the best one that loads (the earlier in the list the better), or "" */
-function loadBest(view: any, urls: string[], ok: (im: HTMLImageElement) => boolean, ms: number, cb: (u: string) => void): void {
+/** The longest side of a still copy of a cover or logo, in pixels (the disc and the case on screen are far smaller than this). */
+const STILL_MAX = 1024;
+/** Is this picture animated (an animated PNG, GIF or WebP)? Only its headers are read. true = animated, false = a still picture,
+ *  null = cannot tell yet: more of the file is needed (`complete` says there is no more, and then the answer is always true or false). */
+export function animatedState(b: Uint8Array, complete: boolean): boolean | null {
+  const n = b.length;
+  const need = (): null | false => (complete ? false : null);
+  try {
+    if (n < 12) return need();
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) { // PNG: an acTL chunk before the first IDAT makes it an APNG
+      let p = 8;
+      for (;;) {
+        if (p + 8 > n) return need();
+        const len = ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0;
+        const t = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]);
+        if (t === "acTL") return true;
+        if (t === "IDAT" || t === "IEND") return false;
+        p += 12 + len;
+      }
+    }
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) { // GIF: more than one frame
+      if (n < 13) return need();
+      let p = 13;
+      if (b[10] & 0x80) p += 3 * (1 << ((b[10] & 7) + 1));
+      let frames = 0;
+      const skip = (): boolean => { for (;;) { if (p >= n) return false; const l = b[p++]; if (!l) return true; p += l; } }; // data blocks; false = the file ends inside them
+      for (;;) {
+        if (p >= n) return need();
+        const id = b[p++];
+        if (id === 0x21) { p++; if (!skip()) return need(); }     // extension: label, then data blocks
+        else if (id === 0x2c) {                                    // a frame: descriptor, color table, data blocks
+          if (++frames > 1) return true;
+          if (p + 9 > n) return need();
+          const fl = b[p + 8]; p += 9;
+          if (fl & 0x80) p += 3 * (1 << ((fl & 7) + 1));
+          p++; if (!skip()) return need();
+        } else return false;                                       // trailer (or something unknown)
+      }
+    }
+    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) { // WebP: the animation flag of the VP8X chunk
+      if (n < 21) return need();
+      return b[12] === 0x56 && b[13] === 0x50 && b[14] === 0x38 && b[15] === 0x58 && (b[20] & 0x02) !== 0;
+    }
+  } catch (e) { /* not readable: treated as a still picture */ }
+  return false; // JPEG and anything else
+}
+/** The first frame of an animated PNG, GIF or WebP, cut from the start of the file as a (still) file of its own, so the rest of a big animation never
+ *  has to be read or decoded. `bytes` = that file. WebP encoders cut a frame down to its visible part, so for a WebP the frame's place on the picture
+ *  (x, y, and the picture's size cw x ch) is given as well; for PNG and GIF the file is the whole picture already (cw = 0).
+ *  null = more of the file is needed; false = this one cannot be cut that way. */
+export function firstFrameOf(b: Uint8Array, complete: boolean): { bytes: Uint8Array; x: number; y: number; cw: number; ch: number } | null | false {
+  const n = b.length;
+  const need = (): null | false => (complete ? false : null);
+  const be32 = (p: number) => ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0;
+  const le32 = (p: number) => ((b[p]) | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0;
+  const le24 = (p: number) => b[p] | (b[p + 1] << 8) | (b[p + 2] << 16);
+  const tag = (p: number) => String.fromCharCode(b[p], b[p + 1], b[p + 2], b[p + 3]);
+  try {
+    if (n < 12) return need();
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) { // PNG: the chunks of the first frame (the IDATs), without the animation chunks
+      const keep: Uint8Array[] = [b.subarray(0, 8)]; let p = 8, seen = false;
+      for (;;) {
+        if (p + 8 > n) return need();
+        const len = be32(p), t = tag(p + 4);
+        if (seen && t !== "IDAT") break; // the data of the first frame is over
+        if (t === "IEND") return false;
+        if (p + 12 + len > n) return need();
+        if (t === "IDAT") seen = true;
+        if (t !== "acTL" && t !== "fcTL") keep.push(b.subarray(p, p + 12 + len));
+        p += 12 + len;
+      }
+      keep.push(Uint8Array.of(0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82));
+      const out = new Uint8Array(keep.reduce((m, q) => m + q.length, 0)); let o = 0; keep.forEach((q) => { out.set(q, o); o += q.length; });
+      return { bytes: out, x: 0, y: 0, cw: 0, ch: 0 };
+    }
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) { // GIF: everything up to the end of the first frame, and a trailer
+      if (n < 13) return need();
+      let p = 13;
+      if (b[10] & 0x80) p += 3 * (1 << ((b[10] & 7) + 1));
+      const skip = (): boolean => { for (;;) { if (p >= n) return false; const l = b[p++]; if (!l) return true; p += l; } };
+      for (;;) {
+        if (p >= n) return need();
+        const id = b[p++];
+        if (id === 0x21) { p++; if (!skip()) return need(); }
+        else if (id === 0x2c) {
+          if (p + 9 > n) return need();
+          const fl = b[p + 8]; p += 9;
+          if (fl & 0x80) p += 3 * (1 << ((fl & 7) + 1));
+          p++; if (!skip()) return need();
+          const out = new Uint8Array(p + 1); out.set(b.subarray(0, p)); out[p] = 0x3b;
+          return { bytes: out, x: 0, y: 0, cw: 0, ch: 0 };
+        } else return false;
+      }
+    }
+    if (tag(0) === "RIFF" && tag(8) === "WEBP") { // WebP: the first frame as a still WebP of its own (the size of the frame), with its place on the picture
+      let p = 12, cw = 0, ch = 0, flags = 0, haveX = false;
+      for (;;) {
+        if (p + 8 > n) return need();
+        const t = tag(p), len = le32(p + 4);
+        if (t === "VP8X") { if (p + 18 > n) return need(); flags = b[p + 8]; cw = 1 + le24(p + 12); ch = 1 + le24(p + 15); haveX = true; }
+        else if (t === "ANMF") {
+          if (!haveX) return false;
+          if (p + 8 + len > n) return need();
+          const q = p + 8;
+          const fx = 2 * le24(q), fy = 2 * le24(q + 3), fw = 1 + le24(q + 6), fh = 1 + le24(q + 9);
+          const dl = len - 16, pad = dl & 1, riff = 4 + 18 + dl + pad;
+          const out = new Uint8Array(8 + riff);
+          out.set([0x52, 0x49, 0x46, 0x46, riff & 255, (riff >> 8) & 255, (riff >> 16) & 255, (riff >>> 24) & 255, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58, 10, 0, 0, 0]);
+          out[20] = (flags & 0x10) || tag(q + 16) === "ALPH" ? 0x10 : 0; // the alpha flag; the animation flag is left out
+          out[24] = (fw - 1) & 255; out[25] = ((fw - 1) >> 8) & 255; out[26] = ((fw - 1) >> 16) & 255;
+          out[27] = (fh - 1) & 255; out[28] = ((fh - 1) >> 8) & 255; out[29] = ((fh - 1) >> 16) & 255;
+          out.set(b.subarray(q + 16, q + len), 30);
+          return { bytes: out, x: fx, y: fy, cw, ch };
+        }
+        p += 8 + len + (len & 1);
+      }
+    }
+  } catch (e) { /* not cut out: read as a whole */ }
+  return false;
+}
+/** bytes -> base64 */
+function toBase64(b: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(b.subarray(i, i + 0x8000)));
+  return btoa(s);
+}
+const NO_ANIMATION = /\.jpe?g(?:[?#]|$)/i; // a JPEG cannot be animated
+/** One picture. A still picture is used as it is (its own address), exactly as before. An animated one (animated WebP, GIF or APNG) is turned into a
+ *  still: its first frame, which does not move on the disc or cartridge and is already there when the animation starts (so it cannot be late).
+ *  Whether a picture is animated is found out from its first bytes, and a still one is never read twice or redrawn, so ordinary covers and logos take
+ *  no more time than before. The first frame of an animated one is cut from the start of the file as it arrives, and reading stops there: a big
+ *  animation (several MB) is not read to the end, and nothing is re-encoded. A file that cannot be cut that way is read whole and its first frame
+ *  drawn on a canvas. When no still copy can be made, the picture's own address is used.
+ *  null = not there, or not usable. */
+async function stillOf(view: any, url: string, ok: (w: number, h: number) => boolean): Promise<{ u: string; still: boolean } | null> {
+  const plain = (): Promise<{ u: string; still: boolean } | null> => new Promise((resolve) => {
+    try {
+      const im = new view.Image();
+      im.onload = () => resolve(ok(im.naturalWidth, im.naturalHeight) ? { u: url, still: false } : null);
+      im.onerror = () => resolve(null);
+      im.src = url;
+    } catch (e) { resolve(null); }
+  });
+  if (NO_ANIMATION.test(url)) return plain();
+  let res: any;
+  try { res = await view.fetch(url); } catch (e) { return plain(); }
+  try {
+    if (!res || !res.ok) return null; // not there (the next address in the list may be)
+    const concat = (parts: Uint8Array[], total: number) => { const all = new Uint8Array(total); let o = 0; parts.forEach((q) => { all.set(q, o); o += q.length; }); return all; };
+    const parts: Uint8Array[] = []; let total = 0, state: boolean | null = null, cut = true, first: { bytes: Uint8Array; x: number; y: number; cw: number; ch: number } | null = null, finished = false;
+    const reader = res.body && typeof res.body.getReader === "function" ? res.body.getReader() : null;
+    while (!finished) {
+      if (reader) {
+        const r = await reader.read();
+        if (r.value) { parts.push(r.value); total += r.value.length; }
+        finished = !!r.done;
+      } else { const w = new Uint8Array(await res.arrayBuffer()); parts.push(w); total = w.length; finished = true; }
+      const all = state === null || (state === true && cut) ? concat(parts, total) : new Uint8Array(0); // not joined again once there is nothing to look at
+      if (state === null) {
+        state = animatedState(all, finished);
+        if (state === false) { try { reader && reader.cancel(); } catch (e) { /* ignore */ } return plain(); } // a still picture: as it is
+      }
+      if (state === true && cut) {
+        const f = firstFrameOf(all, finished);
+        if (f) { first = f; try { reader && reader.cancel(); } catch (e) { /* ignore */ } break; }
+        if (f === false) cut = false; // read it whole
+      }
+    }
+    if (state !== true) return plain();
+    const bytes = first ? first.bytes : null;
+    const mime = bytes ? (bytes[0] === 0x89 ? "image/png" : bytes[0] === 0x47 ? "image/gif" : "image/webp") : "";
+    const bmp = await view.createImageBitmap(new view.Blob([bytes ? bytes : concat(parts, total)]));
+    try {
+      // the size of the whole picture (a cut-out WebP frame may be smaller than that, and then it is put in its place)
+      const pw = first && first.cw ? first.cw : bmp.width, ph = first && first.cw ? first.ch : bmp.height;
+      if (!ok(pw, ph)) return null;
+      const inPlace = !first || !first.cw || (!first.x && !first.y && bmp.width === pw && bmp.height === ph);
+      if (bytes && inPlace && Math.max(pw, ph) <= STILL_MAX * 1.5) return { u: `data:${mime};base64,${toBase64(bytes)}`, still: true }; // the cut-out frame, as it is
+      const k = Math.min(1, STILL_MAX / Math.max(pw, ph));
+      const c: HTMLCanvasElement = view.document.createElement("canvas");
+      c.width = Math.max(1, Math.round(pw * k)); c.height = Math.max(1, Math.round(ph * k));
+      const g = c.getContext("2d");
+      if (g) {
+        const fx = first && first.cw ? first.x : 0, fy = first && first.cw ? first.y : 0;
+        g.drawImage(bmp, Math.round(fx * k), Math.round(fy * k), Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
+        const u = c.toDataURL("image/png");
+        if (u.length > 64) return { u, still: true };
+      }
+    } finally { if (bmp && typeof bmp.close === "function") bmp.close(); }
+  } catch (e) { /* the picture as it is, below */ }
+  return plain();
+}
+
+/** Loads all addresses at once and calls back with the best one that loads (the earlier in the list the better), or "".
+ *  What comes back is a still copy of the picture (see stillOf) wherever that works. The wait is up to `ms`: an animated picture can be big and
+ *  slow to read while Steam is busy starting a game, and giving up too early is what used to make the disc fall back to the fitted cover. */
+export function loadBest(view: any, urls: string[], ok: (w: number, h: number) => boolean, ms: number, cb: (u: string) => void): void {
   if (!urls.length) { cb(""); return; }
-  const done: boolean[] = [], good: boolean[] = [];
+  const done: boolean[] = [], good: (string | null)[] = [];
   let settled = false;
   const decide = (force: boolean) => {
     if (settled) return;
     for (let i = 0; i < urls.length; i++) {
-      if (good[i]) { settled = true; cb(urls[i]); return; }
+      if (good[i]) { settled = true; cb(good[i] as string); return; }
       if (!done[i] && !force) return; // a better one may still come
     }
     if (force || done.filter(Boolean).length === urls.length) { settled = true; cb(""); }
   };
   urls.forEach((u, i) => {
-    const im = new view.Image();
-    im.onload = () => { done[i] = true; good[i] = ok(im); decide(false); };
-    im.onerror = () => { done[i] = true; decide(false); };
-    im.src = u;
+    stillOf(view, u, ok).then((r) => { done[i] = true; good[i] = r ? r.u : null; decide(false); }, () => { done[i] = true; decide(false); });
   });
   setTimeout(() => decide(true), ms);
 }
@@ -2180,6 +2372,16 @@ export function buildMedia(doc: Document, o: MediaIn): { el: HTMLElement; spin: 
   return { el, spin };
 }
 
+/** Where the disc or cartridge sits in its case in the insert and eject animation: the height of its center, as a share of the case's height (0 = top, 1 = bottom).
+ *  The old cartridges (NES, SNES, N64, Game Boy, Game Boy Color, GBA) and the 3DS card sit in the middle; the GameCube mini disc and the DS card sit a little
+ *  below the middle, and the Switch and Switch 2 cards lower still. Discs of the other cases stay in the middle, as they always did. */
+const MEDIA_MID = 0.5, MEDIA_LOW = 0.72, MEDIA_LOWER_MID = 0.61;
+function mediaY(shapeId: ShapeId): number {
+  if (shapeId === "cartridge" || shapeId === "cartridge2") return MEDIA_LOW;
+  if (shapeId === "gc" || shapeId === "ds") return MEDIA_LOWER_MID;
+  return MEDIA_MID;
+}
+
 export function runInsert(doc: Document, src: InsertSrc, target: "handheld" | "console", sound = true, opts: InsertOpts = {}): boolean {
   const view = doc.defaultView;
   if (!view || !doc.body || typeof (doc.body as any).animate !== "function") return false;
@@ -2190,6 +2392,9 @@ export function runInsert(doc: Document, src: InsertSrc, target: "handheld" | "c
   const variant = target;
   const L = src.look, pal = L.pal;
   const art = src.art ? `url(${JSON.stringify(src.art)})` : `linear-gradient(160deg, ${pal.a}, ${pal.b})`;
+  // the print on the disc or cartridge: the still copy when there is one (the case itself keeps the cover as it is)
+  const printUrl = src.printArt || src.art || "";
+  const printCss = src.printArt ? `url(${JSON.stringify(src.printArt)})` : art;
   const cartKind = CART_OF[L.shapeId];
   const spec: CartSpec | null = cartKind ? CART[cartKind] : null;
   const card = !!spec;
@@ -2226,25 +2431,36 @@ export function runInsert(doc: Document, src: InsertSrc, target: "handheld" | "c
   const shell = `linear-gradient(135deg, rgba(255,255,255,.10), rgba(0,0,0,.25)), ${pal.b}`;
   stage.appendChild(box(doc, `inset:0;border-radius:${rad}px;background:${shell};transform:translateZ(-${d}px);box-shadow:0 30px 60px rgba(0,0,0,.55);`));
   const discK = L.shapeId === "gc" ? 0.667 : 1; // a GameCube mini disc is 8 cm, a normal disc 12 cm
+  const mY = mediaY(L.shapeId); // height of the disc / cartridge in the case (share of the case height)
   // inside: the tray with the hub (or a card slot), in the case's interior color (dark plastic when there is none).
   // Details (the hub, its rings) are a shade lighter than the tray, or a shade darker when the tray itself is light.
   const inC = L.interior, lift = inC && inC.l > 60 ? -1 : 1;
   const trayC = inC ? hslCss(inC) : "#15171c", trayD1 = inC ? hslCss(inC) : "#121418", trayD2 = inC ? hslCss(inC) : "#14161b";
   const hubC = inC ? toneCss(inC, 14 * lift) : "#3d424b", ringC = inC ? toneCss(inC, -7 * lift) : "#0b0c0f", ring2C = inC ? toneCss(inC, 8 * lift) : "#2c3038";
+  // the disc's hub sits where the disc sits: the gradient is centered there, with the same radius as before (the distance from the tray's middle to its corner),
+  // so the rings keep their size when the disc is not in the middle. (The tray is 92% of the case's width and 94% of its height, 3% from the top.)
+  const trayR = Math.round(Math.hypot(cw * 0.92 / 2, ch * 0.94 / 2)), trayY = ((mY - 0.03) / 0.94 * 100).toFixed(2);
   const tray = card
     ? `linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.2)), repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 2px, transparent 2px 6px), ${trayC}`
-    : `radial-gradient(circle at 50% 50%, ${hubC} 0 4.5%, ${ringC} 5% 6.5%, ${ring2C} 7% 10.5%, ${trayD1} 11% ${(42 * discK).toFixed(1)}%, rgba(255,255,255,.07) ${(42.6 * discK).toFixed(1)}% ${(43.4 * discK).toFixed(1)}%, ${trayD2} ${(44 * discK).toFixed(1)}% 100%)`;
+    : `radial-gradient(circle ${trayR}px at 50% ${trayY}%, ${hubC} 0 4.5%, ${ringC} 5% 6.5%, ${ring2C} 7% 10.5%, ${trayD1} 11% ${(42 * discK).toFixed(1)}%, rgba(255,255,255,.07) ${(42.6 * discK).toFixed(1)}% ${(43.4 * discK).toFixed(1)}%, ${trayD2} ${(44 * discK).toFixed(1)}% 100%)`;
   stage.appendChild(box(doc, `left:4%;top:3%;right:4%;bottom:3%;border-radius:${Math.max(2, rad - 2)}px;background:${tray};transform:translateZ(-${d - 2}px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06), inset 0 8px 18px rgba(0,0,0,.5);`));
+  // the narrow strip between the tray and the spine is the inside of the case as well (the frame color shows around the other three edges)
+  stage.appendChild(box(doc, `left:0;top:3%;width:calc(4% + 1px);bottom:3%;background:${trayC};transform:translateZ(-${d - 2}px);`));
   if (spec) {
     // a recess in the tray a little bigger than the cartridge
     const rw = Math.round(cw * spec.wf * 1.08), rh = Math.round(cw * spec.wf * spec.ratio * 1.08);
     // (shaped like the cartridge itself: its outline and rounded corners, with a lighter rim around it)
-    const rx = Math.round(cw / 2 - rw / 2), ry = Math.round(ch * 0.36 - rh / 2), rz = `transform:translateZ(-${d - 3}px);`;
+    const rx = Math.round(cw / 2 - rw / 2), ry = Math.round(ch * mY - rh / 2), rz = `transform:translateZ(-${d - 3}px);`;
     stage.appendChild(box(doc, `left:${rx - 2}px;top:${ry - 2}px;width:${rw + 4}px;height:${rh + 4}px;border-radius:${spec.rad + 2}px;clip-path:${spec.clip};background:rgba(255,255,255,.07);${rz}`));
     stage.appendChild(box(doc, `left:${rx}px;top:${ry}px;width:${rw}px;height:${rh}px;border-radius:${spec.rad}px;clip-path:${spec.clip};background:rgba(0,0,0,.55);${rz}`));
   }
   // walls: spine (left, hinge side), top, bottom, right
-  stage.appendChild(box(doc, `top:0;bottom:0;left:0;width:${d}px;transform-origin:left center;transform:rotateY(90deg);background:linear-gradient(90deg, ${pal.a}, ${pal.b});`));
+  // the spine has two faces: the inner one (towards the inside of the case) is the interior color, the outer one keeps the case's own gradient;
+  // the frame color stays around the outer edges (top, bottom, right)
+  const spine = box(doc, `top:0;bottom:0;left:0;width:${d}px;transform-origin:left center;transform:rotateY(90deg);transform-style:preserve-3d;`);
+  spine.appendChild(box(doc, `inset:0;backface-visibility:hidden;background:${trayC};`));
+  spine.appendChild(box(doc, `inset:0;backface-visibility:hidden;transform:rotateY(180deg);background:linear-gradient(90deg, ${pal.a}, ${pal.b});`));
+  stage.appendChild(spine);
   stage.appendChild(box(doc, `top:0;bottom:0;right:0;width:${d}px;transform-origin:right center;transform:rotateY(-90deg);background:linear-gradient(270deg, ${pal.b}, ${pal.a});`));
   stage.appendChild(box(doc, `left:0;right:0;top:0;height:${d}px;transform-origin:center top;transform:rotateX(-90deg);background:linear-gradient(0deg, ${pal.b}, ${pal.a});`));
   stage.appendChild(box(doc, `left:0;right:0;bottom:0;height:${d}px;transform-origin:center bottom;transform:rotateX(90deg);background:linear-gradient(180deg, ${pal.b}, #000);`));
@@ -2252,13 +2468,13 @@ export function runInsert(doc: Document, src: InsertSrc, target: "handheld" | "c
   const cover = box(doc, `inset:0;transform-origin:left center;transform-style:preserve-3d;`);
   cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;background:${art} center/cover no-repeat, ${pal.b};box-shadow:inset 0 0 0 1px ${pal.line};`));
   cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:translateZ(.6px);background:linear-gradient(90deg, rgba(0,0,0,.35) 0, rgba(255,255,255,.28) 1.6%, rgba(0,0,0,.15) 3.4%, transparent 7%), linear-gradient(115deg, rgba(255,255,255,.34), rgba(255,255,255,0) 32%, rgba(255,255,255,0) 62%, rgba(255,255,255,.12) 74%, transparent 76%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3), inset 0 0 0 4px rgba(255,255,255,.08);`));
-  // inside of the cover: the sleeve (in the interior color) with the art showing faintly through, and the manual clips
+  // inside of the cover: solid, in the interior color (the same as the tray), so nothing of the front art shows through
   // a light sweep across the cover as the case turns towards you
   const glint = box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:translateZ(.8px);overflow:hidden;`);
   const glintBar = box(doc, `top:-20%;bottom:-20%;left:-60%;width:45%;background:linear-gradient(100deg, transparent, rgba(255,255,255,.38), transparent);transform:skewX(-14deg);`);
   glint.appendChild(glintBar);
   cover.appendChild(glint);
-  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:rotateY(180deg);background:linear-gradient(${inC ? toneCss(inC, 0, .84) : "rgba(12,14,19,.84)"}, ${inC ? toneCss(inC, 0, .92) : "rgba(12,14,19,.92)"}), ${art} center/cover no-repeat;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);`));
+  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:rotateY(180deg);background:${trayC};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);`));
   stage.appendChild(cover);
   root.appendChild(wrap);
 
@@ -2268,19 +2484,19 @@ export function runInsert(doc: Document, src: InsertSrc, target: "handheld" | "c
   const layer = box(doc, `inset:0;${handheld ? `clip-path:inset(0 0 ${H - slotY}px 0);` : `clip-path:inset(0 ${W - slotX}px 0 0);`}`);
   const D = Math.round(spec ? cw * spec.wf : cw * 0.76 * discK);
   const DH = spec ? Math.round(D * spec.ratio) : D;
-  const dcx = cx + cw / 2, dcy = cy + ch * (card ? 0.36 : 0.5);
+  const dcx = cx + cw / 2, dcy = cy + ch * mY;
   const holder = box(doc, `left:${Math.round(dcx - D / 2)}px;top:${Math.round(dcy - DH / 2)}px;width:${D}px;height:${DH}px;opacity:0;will-change:transform,opacity;`);
   const shadow = box(doc, `left:6%;top:9%;width:88%;height:88%;border-radius:${card ? "10px" : "50%"};background:rgba(0,0,0,.55);filter:blur(10px);`);
   holder.appendChild(shadow);
   // the disc / card, printed with the game's art (built twice: one sits in the tray, one flies to the slot)
-  const mediaIn: MediaIn = { shapeId: L.shapeId, pal, media: L.media, window: L.window, windowMode: L.windowMode, artCss: art, artUrl: src.art || "", logo: src.logo || "", artMode, logoPos: L.logoPos, artY: L.artY };
+  const mediaIn: MediaIn = { shapeId: L.shapeId, pal, media: L.media, window: L.window, windowMode: L.windowMode, artCss: printCss, artUrl: printUrl, logo: src.logo || "", artMode, logoPos: L.logoPos, artY: L.artY };
   const makeItem = () => buildMedia(doc, mediaIn);
   const flying = makeItem();
   holder.appendChild(flying.el);
   const spinner = flying.spin;
   // the copy that sits in the tray from the start, so the case is never empty when it opens
   const seated = makeItem();
-  const seat = box(doc, `left:${Math.round(cw / 2 - D / 2)}px;top:${Math.round(ch * (card ? 0.36 : 0.5) - DH / 2)}px;width:${D}px;height:${DH}px;transform:translateZ(-${d - 3}px);`);
+  const seat = box(doc, `left:${Math.round(cw / 2 - D / 2)}px;top:${Math.round(ch * mY - DH / 2)}px;width:${D}px;height:${DH}px;transform:translateZ(-${d - 3}px);`);
   seat.appendChild(seated.el);
   stage.appendChild(seat);
   layer.appendChild(holder);
@@ -2730,25 +2946,31 @@ export class Engine {
       logoCands.push(`/assets/${lookKey}/logo.png`);
       logoCands.push(`/assets/${lookKey}/logo_2x.png`);
     }
-    const go = (art: string, logo = ""): boolean => {
+    const go = (art: string, logo = "", printArt = ""): boolean => {
       try {
-        const ok = runInsert(d, { rect, art, logo, look }, look.slot, this.settings.insertSound,
+        const ok = runInsert(d, { rect, art, logo, printArt, look }, look.slot, this.settings.insertSound,
           { eject, tear, speed: eject ? this.settings.ejectSpeed : this.settings.insertSpeed, artMode: look.art });
         if (ok && tear && lookKey && this.onTear) this.onTear(lookKey);
         return ok;
       } catch (e) { this.noteError(e); return false; }
     };
-    // the art is known at once when the cover is on screen; otherwise it is loaded first (below). The logo, if wanted, is
-    // loaded at the same time (short wait: it is a small local file), and the animation starts when both are settled.
+    // the art is known at once when the cover is on screen (the case uses it as it is); otherwise it is loaded first (below). The logo, if wanted,
+    // is loaded at the same time, and the animation starts when everything is settled. What goes on the disc or cartridge is a still copy (the
+    // first frame) of the cover or logo, so an animated one neither moves there nor is late: it is read and decoded before the animation starts.
     const view = d.defaultView as any;
     let artRes: string | null = !cands.length ? "" : b ? cands[0] : null;
+    let printRes: string | null = b && cands.length && look.art !== "none" ? null : ""; // a still copy of the cover that is on screen (when the cover is loaded below, artRes is the still already)
     let logoRes: string | null = logoCands.length ? null : "";
-    if (artRes !== null && logoRes !== null) return go(artRes, logoRes);
-    const fire = () => { if (artRes !== null && logoRes !== null) go(artRes, logoRes); };
-    // all candidates at once, the best one that loads (at most ~1.5 s), so the case and the disc are never blank.
+    // the cover is only printed on the disc or cartridge in the Cover and Fit modes, or when the logo is wanted but there is none: otherwise nobody waits for its still copy
+    const printReady = () => printRes !== null || look.art === "none" || (look.art === "logo" && !!logoRes);
+    if (artRes !== null && logoRes !== null && printReady()) return go(artRes, logoRes, printRes || "");
+    let fired = false;
+    const fire = () => { if (artRes !== null && logoRes !== null && printReady() && !fired) { fired = true; go(artRes, logoRes, printRes || ""); } };
+    // all candidates at once, the best one that loads (at most ~3 s), so the case and the disc are never blank.
     // Relative addresses are Steam's own (steamloopback.host), as in its own pages.
-    if (artRes === null) loadBest(view, cands, (im) => im.naturalWidth > 10 && im.naturalHeight > im.naturalWidth, 1500, (u) => { artRes = u; fire(); });
-    if (logoRes === null) loadBest(view, logoCands, (im) => im.naturalWidth > 10 && im.naturalHeight > 5, 800, (u) => { logoRes = u; fire(); });
+    if (artRes === null) loadBest(view, cands, (w, h) => w > 10 && h > w, 3000, (u) => { artRes = u; fire(); });
+    if (printRes === null) loadBest(view, [cands[0]], (w, h) => w > 10 && h > 5, 1500, (u) => { printRes = u; fire(); }); // the cover is on screen already: a short wait, then the cover as it is
+    if (logoRes === null) loadBest(view, logoCands, (w, h) => w > 10 && h > 5, 3000, (u) => { logoRes = u; fire(); });
     return true;
   }
 
