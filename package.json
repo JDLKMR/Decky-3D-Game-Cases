@@ -1,6 +1,10 @@
 {
   "name": "3d-game-cases",
   "version": "1.12.4",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JDLKMR/Decky-3D-Game-Cases.git"
+  },
   "description": "Decky Loader plugin: turns Steam Deck library covers into tilted 3D game cases. Works with non-Steam games.",
   "type": "module",
   "author": "SANSO",
