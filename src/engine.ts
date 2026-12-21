@@ -3,7 +3,8 @@
 
 export type StyleId = string; // a built-in preset id (see PRESETS), "custom:<id>" (your own preset) or "tpl:<file>" (a frame picture)
 
-export interface Pal { a: string; b: string; band: string; text: string; line: string; frame?: string /* color around the art with frames on; the band color when not set */ }
+export interface Pal { a: string; b: string; band: string; text: string; line: string; frame?: string /* color around the art with frames on; the band color when not set */;
+  spineA?: string; spineB?: string /* the outside of the spine (lighter and darker shade); the case's own a and b when not set */ }
 
 // ---------- presets ----------
 // A preset is a known console: the colors of its case, a band and a frame color, the case and disc or cartridge it comes with
@@ -19,6 +20,7 @@ const PAL_BLACK = { a: "#2c2f36", b: "#07080a", text: "#ffffff", line: "rgba(255
 const PAL_RED = { a: "#ff2a38", b: "#7d000a", text: "#ffffff", line: "rgba(255,255,255,.28)" };
 const PAL_GREY = { a: "#c3c7ce", b: "#555961", text: "#101214", line: "rgba(255,255,255,.3)" };
 const PAL_WHITE = { a: "#ffffff", b: "#c9ccd3", text: "#1d1f24", line: LN_DARK };
+const PAL_PS3 = { a: "rgba(222,227,236,.55)", b: "rgba(118,124,138,.70)", text: "#10151c", line: "rgba(255,255,255,.55)" }; // the see-through grey case of the PS1/PS3 (the Switch has it too)
 const PAL_PS5 = { a: "#3a8fe8", b: "#0b4396", text: "#ffffff", line: "rgba(255,255,255,.28)" };
 // the Xbox, Xbox 360 and Xbox One/Series presets share the Xbox 360's case color and frame color (each keeps its own band)
 const PAL_X360 = { a: "#8ae857", b: "#35a81c", frame: "#62d42e", text: "#0b2a05", line: "rgba(255,255,255,.4)" };
@@ -28,8 +30,8 @@ export const PRESETS: PresetDef[] = [
   { id: "steam", label: "Steam", group: "disc", shape: "keepcase", pal: { a: "#2a475e", b: "#0f1a24", band: "#2a475e", frame: "#2a475e", text: "#ffffff", line: LN_LIGHT } },
   { id: "gcn", label: "GCN", group: "disc", shape: "gc", pal: { ...PAL_BLACK, band: INK, frame: INK }, media: DISC_BLACK },
   { id: "wii", label: "Wii", group: "disc", shape: "keepcase", pal: { ...PAL_WHITE, band: PAPER, frame: PAPER }, media: DISC_WHITE },
-  { id: "wiiu", label: "Wii U", group: "disc", shape: "keepcase", pal: { a: "#52d6ff", b: "#0a7ba8", band: "#ffffff", frame: "#00a9e0", text: "#042a3a", line: "rgba(255,255,255,.4)" }, media: DISC_WHITE },
-  { id: "ps3", label: "PS1/PS3", group: "disc", shape: "keepcase", pal: { a: "rgba(222,227,236,.55)", b: "rgba(118,124,138,.70)", band: "#0b0b0d", frame: "#b9bec9", text: "#10151c", line: "rgba(255,255,255,.55)" } },
+  { id: "wiiu", label: "Wii U", group: "disc", shape: "keepcase", pal: { a: "#52d6ff", b: "#0a7ba8", band: "#ffffff", frame: "#00a9e0", text: "#042a3a", line: "rgba(255,255,255,.4)", spineA: PAL_WHITE.a, spineB: PAL_WHITE.b }, media: DISC_WHITE }, // a white spine
+  { id: "ps3", label: "PS1/PS3", group: "disc", shape: "keepcase", pal: { ...PAL_PS3, band: "#0b0b0d", frame: "#b9bec9" } },
   { id: "ps2", label: "PS2", group: "disc", shape: "keepcase", pal: { ...PAL_BLACK, band: INK, frame: INK } },
   { id: "ps5", label: "PS4/PS5", group: "disc", shape: "keepcase", pal: { ...PAL_PS5, band: "#1560c4", frame: "#1560c4" } },
   { id: "xbox", label: "Xbox", group: "disc", shape: "keepcase", pal: { ...PAL_X360, band: "#0b0b0b" }, media: DISC_BLACK },
@@ -42,9 +44,9 @@ export const PRESETS: PresetDef[] = [
   { id: "gb", noFrame: true, art: "cover", label: "GB", group: "cart", shape: "gb", pal: { ...PAL_GREY, band: "#8d9199", frame: "#8d9199" } },
   { id: "gbc", noFrame: true, art: "cover", label: "GBC", group: "cart", shape: "gbc", pal: { ...PAL_GREY, band: "#8d9199", frame: "#8d9199" } },
   { id: "gba", noFrame: true, label: "GBA", group: "cart", shape: "gba", pal: { ...PAL_GREY, band: "#8d9199", frame: "#8d9199" } },
-  { id: "ds", label: "DS", group: "cart", shape: "ds", pal: { ...PAL_WHITE, band: "#f4f5f7", frame: INK } },
+  { id: "ds", label: "DS", group: "cart", shape: "ds", pal: { ...PAL_BLACK, band: "#f4f5f7", frame: INK, spineA: PAL_WHITE.a, spineB: PAL_WHITE.b } }, // a black case with a white spine
   { id: "3ds", label: "3DS", group: "cart", shape: "3ds", pal: { ...PAL_WHITE, band: PAPER, frame: PAPER } },
-  { id: "switch", label: "Switch", group: "cart", shape: "cartridge", pal: { ...PAL_RED, band: "#e60012", frame: "#e60012" } },
+  { id: "switch", label: "Switch", group: "cart", shape: "cartridge", pal: { ...PAL_PS3, band: "#e60012", frame: "#b9bec9", spineA: PAL_RED.a, spineB: PAL_RED.b } }, // the see-through grey case of the PS1/PS3, with a red spine
   { id: "switch2", label: "Switch 2", group: "cart", shape: "cartridge2", pal: { ...PAL_RED, band: "#e60012", frame: "#e60012" } }, // the Switch's case, with the red Switch 2 card
 ];
 export const STYLE_IDS: StyleId[] = PRESETS.map((p) => p.id);
@@ -284,7 +286,9 @@ export interface ItemOv {
   caseColor?: HslColor;              // color of the box (its sides, back and spine); the frame follows it unless it has a color of its own
   bandColor?: HslColor;
   frameColor?: HslColor;
-  interiorColor?: HslColor;          // color of the inside of the box in the insert/eject animation (the tray and the inside of the cover); the preset's frame color when not set, black for a preset without a frame
+  spineColor?: HslColor;             // color of the outside of the spine (the other sides keep the case color); the case color when not set (or the preset's own spine)
+  interiorColor?: HslColor;          // color of the inside of the box in the insert/eject animation (the tray, the spine's inner face and the inside of the cover); the case color when not set, black for a preset without a frame
+  interiorTexture?: "texture" | "none"; // the vertical stripes of the tray in the insert/eject animation: on or off (the case's own when not set)
   thickMode?: "thin" | "standard" | "thick" | "varied"; // a thickness of its own (thin like a jewel case or the Switch, standard like a DVD case, thick like the old cartridges), or the preset's own
   thick?: number;                    // thickness as a multiple of the normal one (1 = normal)
   wear?: WearId;
@@ -298,30 +302,38 @@ export interface ItemOv {
   insert?: boolean;                  // insert animation on or off
   eject?: boolean;                   // eject animation on or off
 }
-export const OV_KEYS: (keyof ItemOv)[] = ["preset", "shape", "media", "off", "band", "frame", "caseColor", "bandColor", "frameColor", "interiorColor", "thickMode", "thick", "wear", "art", "logoPos", "artY", "window", "windowMode", "slot", "when", "insert", "eject"];
+export const OV_KEYS: (keyof ItemOv)[] = ["preset", "shape", "media", "off", "band", "frame", "caseColor", "spineColor", "bandColor", "frameColor", "interiorColor", "interiorTexture", "thickMode", "thick", "wear", "art", "logoPos", "artY", "window", "windowMode", "slot", "when", "insert", "eject"];
 
 export function paletteFor(s: Settings, id: string, ov?: ItemOv | null): Pal {
   const base = basePalette(s, id);
-  if (!ov || (!ov.bandColor && !ov.frameColor && !ov.caseColor) || id.indexOf(TPL_PREFIX) === 0) return base;
+  if (!ov || (!ov.bandColor && !ov.frameColor && !ov.caseColor && !ov.spineColor) || id.indexOf(TPL_PREFIX) === 0) return base;
   let p = base;
+  // a lighter shade for the front edge of a side and a darker one for the back
+  const shades = (c: HslColor) => ({ a: `hsl(${c.h}, ${c.s}%, ${Math.min(94, c.l + 9)}%)`, b: `hsl(${c.h}, ${c.s}%, ${Math.max(4, c.l - 17)}%)` });
   if (ov.caseColor) {
-    // a color of its own for the box: lighter at the front edge of the sides, darker at the back; the frame matches it unless it has its own
-    const c = ov.caseColor, light = c.l > 62;
+    // a color of its own for the box: lighter at the front edge of the sides, darker at the back; the frame matches it unless it has its own,
+    // and so does the spine (a preset's own spine color is left behind)
+    const c = ov.caseColor, light = c.l > 62, sh = shades(c);
     p = {
-      ...p, a: `hsl(${c.h}, ${c.s}%, ${Math.min(94, c.l + 9)}%)`, b: `hsl(${c.h}, ${c.s}%, ${Math.max(4, c.l - 17)}%)`,
+      ...p, a: sh.a, b: sh.b, spineA: undefined, spineB: undefined,
       text: light ? "#10151c" : "#ffffff", line: light ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.25)", frame: hslCss(c),
     };
   }
+  if (ov.spineColor) { const sh = shades(ov.spineColor); p = { ...p, spineA: sh.a, spineB: sh.b }; }
   const band = ov.bandColor ? hslCss(ov.bandColor) : p.band;
   return { ...p, band, frame: ov.frameColor ? hslCss(ov.frameColor) : (p.frame || band) };
 }
 
-/** The color of a look's box as drawn (the middle of its lighter and darker shade): where the color sliders start. */
-export function caseColorOf(look: Look): HslColor {
-  const a = cssToHsl(look.pal.a), b = cssToHsl(look.pal.b);
+/** The color of a box as drawn (the middle of its lighter and darker shade). */
+export function caseColorOfPal(pal: Pal): HslColor {
+  const a = cssToHsl(pal.a), b = cssToHsl(pal.b);
   if (!a) return { h: 220, s: 10, l: 30 };
-  return { h: a.h, s: a.s, l: b ? Math.round((a.l + b.l) / 2) : a.l };
+  return { h: a.h, s: b ? Math.round((a.s + b.s) / 2) : a.s, l: b ? Math.round((a.l + b.l) / 2) : a.l };
 }
+/** The color of a look's box as drawn (the middle of its lighter and darker shade): where the color sliders start. */
+export function caseColorOf(look: Look): HslColor { return caseColorOfPal(look.pal); }
+/** The color of a look's spine as drawn (the case color when the spine has none of its own). */
+export function spineColorOf(look: Look): HslColor { return caseColorOfPal({ ...look.pal, a: look.pal.spineA || look.pal.a, b: look.pal.spineB || look.pal.b }); }
 
 function basePalette(s: Settings, id: string): Pal {
   if (id.indexOf(TPL_PREFIX) === 0) return TEMPLATES[id] ? TEMPLATES[id].pal : PALETTE[DEFAULT_PRESET];
@@ -452,7 +464,7 @@ function cleanOv(m: any, customs: CustomColor[]): ItemOv {
   if (validId(preset, customs)) o.preset = preset;
   if (SHAPE_IDS.indexOf(m.shape) >= 0) o.shape = m.shape;
   (["off", "band", "frame", "insert", "eject"] as const).forEach((k) => { if (typeof m[k] === "boolean") o[k] = m[k]; });
-  (["media", "caseColor", "bandColor", "frameColor", "interiorColor", "window"] as const).forEach((k) => { const c = cleanHsl(m[k]); if (c) o[k] = c; });
+  (["media", "caseColor", "spineColor", "bandColor", "frameColor", "interiorColor", "window"] as const).forEach((k) => { const c = cleanHsl(m[k]); if (c) o[k] = c; });
   if (m.thickMode === "thin" || m.thickMode === "standard" || m.thickMode === "thick" || m.thickMode === "varied") o.thickMode = m.thickMode;
   const th = cleanThickNum(m.thick); if (th !== null) o.thick = th;
   if (WEAR_IDS.indexOf(m.wear) >= 0) o.wear = m.wear;
@@ -460,6 +472,7 @@ function cleanOv(m: any, customs: CustomColor[]): ItemOv {
   if (LOGO_POS_IDS.indexOf(m.logoPos) >= 0) o.logoPos = m.logoPos;
   if (typeof m.artY === "number" && isFinite(m.artY)) o.artY = Math.round(Math.min(ART_Y_MAX, Math.max(ART_Y_MIN, m.artY)));
   if (m.windowMode === "match") o.windowMode = "match";
+  if (m.interiorTexture === "texture" || m.interiorTexture === "none") o.interiorTexture = m.interiorTexture;
   if (m.slot === "handheld" || m.slot === "console") o.slot = m.slot;
   if (m.when === "before" || m.when === "after") o.when = m.when;
   return o;
@@ -759,10 +772,10 @@ export function buildCss(s: Settings): string {
     ? `box-shadow: ${Math.round(d * 1.1)}px ${Math.round(d * 1.5)}px 28px rgba(0,0,0,.65), ${Math.round(d * 0.3)}px ${Math.round(d * 0.4)}px 8px rgba(0,0,0,.4) !important;`
     : "";
   const FSH = "inset 0 0 0 1000px var(--c3d-fsh, rgba(0,0,0,0))";
-  const imgIdle = s.shadow ? `box-shadow: calc(var(--c3d-d, ${d}px) * -.3) 0 0 0 var(--c3d-b), 4px 6px 9px rgba(0,0,0,.45), ${FSH} !important;` : `box-shadow: calc(var(--c3d-d, ${d}px) * -.3) 0 0 0 var(--c3d-b), ${FSH} !important;`;
+  const imgIdle = s.shadow ? `box-shadow: calc(var(--c3d-d, ${d}px) * -.3) 0 0 0 var(--c3d-sb, var(--c3d-b)), 4px 6px 9px rgba(0,0,0,.45), ${FSH} !important;` : `box-shadow: calc(var(--c3d-d, ${d}px) * -.3) 0 0 0 var(--c3d-sb, var(--c3d-b)), ${FSH} !important;`;
   const imgPop = s.shadow
-    ? `box-shadow: calc(var(--c3d-d, ${d}px) * -1) 0 0 0 var(--c3d-b), ${Math.round(d * 1.1)}px ${Math.round(d * 1.5)}px 28px rgba(0,0,0,.65), ${FSH} !important;`
-    : `box-shadow: calc(var(--c3d-d, ${d}px) * -1) 0 0 0 var(--c3d-b), ${FSH} !important;`;
+    ? `box-shadow: calc(var(--c3d-d, ${d}px) * -1) 0 0 0 var(--c3d-sb, var(--c3d-b)), ${Math.round(d * 1.1)}px ${Math.round(d * 1.5)}px 28px rgba(0,0,0,.65), ${FSH} !important;`
+    : `box-shadow: calc(var(--c3d-d, ${d}px) * -1) 0 0 0 var(--c3d-sb, var(--c3d-b)), ${FSH} !important;`;
   const f = Math.min(1, Math.max(0.3, A / 32)); // keep the drift tiny and proportional
   const x = (v: number) => `${(v * f).toFixed(1)}px`;
   const floatKf = s.float
@@ -827,7 +840,7 @@ ${P}[data-sanso-pick]:not([data-sanso-own]) { animation: sanso-pick-i .42s cubic
     const x = left ? `calc(${R} * ${mx.toFixed(4)})` : `calc(100% - ${R} * ${mx.toFixed(4)})`;
     const y = top ? `calc(${R} * ${(my - CHORD / 2).toFixed(4)})` : `calc(100% - ${R} * ${(my + CHORD / 2).toFixed(4)})`;
     const fill = top ? `var(--c3d-bandfill, ${s.band ? BAND_FILL : BAND_OFF}), ` : ""; // the band's color continues round the top corners
-    return `[data-sanso-faces] > [data-f=\"${name}${k}\"] { left: ${x}; top: ${y}; width: var(--c3d-d, ${d}px); ${left ? "min-width: 12px; " : ""}height: calc(${R} * ${CHORD.toFixed(4)}); transform-origin: 0 50%; transform: rotateZ(${ang}deg) rotateY(90deg); background: ${fill}linear-gradient(90deg, var(--c3d-a), var(--c3d-b)); }`;
+    return `[data-sanso-faces] > [data-f=\"${name}${k}\"] { left: ${x}; top: ${y}; width: var(--c3d-d, ${d}px); ${left ? "min-width: 12px; " : ""}height: calc(${R} * ${CHORD.toFixed(4)}); transform-origin: 0 50%; transform: rotateZ(${ang}deg) rotateY(90deg); background: ${fill}linear-gradient(90deg, ${left ? "var(--c3d-sa, var(--c3d-a)), var(--c3d-sb, var(--c3d-b))" : "var(--c3d-a), var(--c3d-b)"}); }`;
   };
   const corners = ["tl", "tr", "bl", "br"].map((n) => [corner(n, n[0] === "t", n[1] === "l", 0), corner(n, n[0] === "t", n[1] === "l", 1)].join("\n")).join("\n");
   const LEAN = Math.round(Math.min(30, Math.max(1, s.neighborLean))); // degrees (Settings: "Lean of the neighbours")
@@ -899,7 +912,7 @@ ${frame}
   /* the spine stops r short of the top and bottom; its band is laid out as if the spine were the full height, so it lines up with the front's band */
   background:
     ${bandLayer},
-    linear-gradient(90deg, var(--c3d-a), var(--c3d-b));
+    linear-gradient(90deg, var(--c3d-sa, var(--c3d-a)), var(--c3d-sb, var(--c3d-b)));
   background-size: 100% calc(100% + ${R} * 2), 100% 100%; background-position: 0 calc(${R} * -1), 0 0; background-repeat: no-repeat;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
@@ -987,6 +1000,9 @@ export function frameLayers(on: boolean, band: boolean): string {
 function setVars(el: HTMLElement, p: Pal, id: string, depthPx: number, radius: number, rim: number, wear: WearId, band: boolean, frame: boolean): void {
   el.style.setProperty("--c3d-a", p.a);
   el.style.setProperty("--c3d-b", p.b);
+  // the spine: its own colors when the case has them, otherwise the case's (the CSS falls back to --c3d-a and --c3d-b)
+  if (p.spineA) el.style.setProperty("--c3d-sa", p.spineA); else el.style.removeProperty("--c3d-sa");
+  if (p.spineB) el.style.setProperty("--c3d-sb", p.spineB); else el.style.removeProperty("--c3d-sb");
   el.style.setProperty("--c3d-band", p.band);
   el.style.setProperty("--c3d-frame", p.frame || p.band);
   el.style.setProperty("--c3d-text", p.text);
@@ -1014,7 +1030,7 @@ function setVars(el: HTMLElement, p: Pal, id: string, depthPx: number, radius: n
   el.setAttribute("data-sanso-wear", wear);
 }
 
-const VAR_NAMES = ["--c3d-a", "--c3d-b", "--c3d-band", "--c3d-frame", "--c3d-text", "--c3d-line", "--c3d-d", "--c3d-r", "--c3d-rim", "--c3d-wear", "--c3d-bandimg", "--c3d-bandfill", "--c3d-framelayers", "--c3d-fsh"];
+const VAR_NAMES = ["--c3d-a", "--c3d-b", "--c3d-sa", "--c3d-sb", "--c3d-band", "--c3d-frame", "--c3d-text", "--c3d-line", "--c3d-d", "--c3d-r", "--c3d-rim", "--c3d-wear", "--c3d-bandimg", "--c3d-bandfill", "--c3d-framelayers", "--c3d-fsh"];
 
 function clearVars(el: HTMLElement): void {
   VAR_NAMES.forEach((v) => el.style.removeProperty(v));
@@ -1289,6 +1305,7 @@ export interface Look {
   art: InsertArt; window: HslColor | null;          // what is printed on it, and the color of a cartridge's art window (null = follow windowMode)
   logoPos: LogoPos; artY: number;                   // where the logo sits on a disc; how far the cover is moved (Cover (Fill))
   interior: HslColor | null;                        // color of the inside of the box in the insert/eject animation (null = the old black)
+  ribs: boolean;                                    // the tray has vertical stripes (the old cartridge cases do; the DS, 3DS and Switch cases and the disc cases do not)
   windowMode: "black" | "white" | "match"; slot: "handheld" | "console"; when: "before" | "after";
   off: boolean; band: boolean; frame: boolean; insert: boolean; eject: boolean;
 }
@@ -1297,6 +1314,9 @@ export interface Look {
 // or 1 when every case is meant to be as thick as a DVD case (the global "Varying box thickness" switch, or a collection's or a game's own).
 /** Thin, Standard or Thick, for a thickness factor. */
 export function thicknessName(dfac: number): "Thin" | "Standard" | "Thick" { return dfac < 0.9 ? "Thin" : dfac > 1.1 ? "Thick" : "Standard"; }
+
+/** The cases whose tray has vertical stripes, unless a game or a collection says otherwise: the old cartridge cases. */
+const RIBBED: ShapeId[] = ["nes", "snes", "n64", "gb", "gbc", "gba"];
 
 export function thicknessFactor(s: Settings, ov: ItemOv, shapeId: ShapeId): number {
   const of = (m: "thin" | "standard" | "thick") => (m === "thin" ? THINNEST : m === "thick" ? THICKEST : DVD_CASE);
@@ -1319,10 +1339,11 @@ export function lookForIds(s: Settings, appid: string | null, colls: string[], i
   const dfac = thicknessFactor(s, ov, shapeId);
   const thick = typeof ov.thick === "number" ? ov.thick : 1;
   const pal = paletteFor(s, style, ov);
-  // the inside of the box matches the frame color (with a game's or collection's own case or frame color, too); a preset that comes without a frame keeps the black
-  const interior = ov.interiorColor || (presetNoFrame(style) ? null : cssToHsl(pal.frame || pal.band));
+  // the inside of the box matches the case color (a game's or collection's own case color, too), not the frame; a preset that comes without a frame keeps the black
+  const interior = ov.interiorColor || (presetNoFrame(style) ? null : caseColorOfPal(pal));
+  const ribs = ov.interiorTexture ? ov.interiorTexture === "texture" : RIBBED.indexOf(shapeId) >= 0;
   return {
-    style, pal, shapeId, shape, interior,
+    style, pal, shapeId, shape, interior, ribs,
     depthPx: Math.max(3, Math.round(s.depth * dfac * thick)), dfac, thick,
     wear: resolveWear(s, ov, info), media: ov.media || presetMedia(s, style),
     art: ov.art || presetArt(style) || s.insertArt, logoPos: ov.logoPos || "top", artY: typeof ov.artY === "number" ? ov.artY : 0, window: ov.window || null, windowMode: ov.windowMode || s.windowMode, slot: ov.slot || s.insertTarget, when: ov.when || s.insertWhen,
@@ -2382,6 +2403,84 @@ function mediaY(shapeId: ShapeId): number {
   return MEDIA_MID;
 }
 
+/** The case with its cover, tray, recess, spine and walls, built into `stage` (a 3D layer of the size cw x ch, the case d deep): shared by the insert animation
+ *  and the editor's preview of the inside. No disc or cartridge in it. `art` is the cover (a CSS background), `shadow` the big shadow under the case. */
+function buildCaseBody(doc: Document, stage: HTMLElement, L: Look, cw: number, ch: number, d: number, rad: number, art: string, shadow: boolean): { cover: HTMLElement; glintBar: HTMLElement } {
+  const pal = L.pal;
+  const cartKind = CART_OF[L.shapeId];
+  const spec: CartSpec | null = cartKind ? CART[cartKind] : null;
+  const card = !!spec;
+  const shell = `linear-gradient(135deg, rgba(255,255,255,.10), rgba(0,0,0,.25)), ${pal.b}`;
+  stage.appendChild(box(doc, `inset:0;border-radius:${rad}px;background:${shell};transform:translateZ(-${d}px);${shadow ? "box-shadow:0 30px 60px rgba(0,0,0,.55);" : ""}`));
+  const discK = L.shapeId === "gc" ? 0.667 : 1; // a GameCube mini disc is 8 cm, a normal disc 12 cm
+  const mY = mediaY(L.shapeId); // height of the disc / cartridge in the case (share of the case height)
+  // inside: the tray with the hub (or a card slot), in the case's interior color (dark plastic when there is none).
+  // Details (the hub, its rings) are a shade lighter than the tray, or a shade darker when the tray itself is light.
+  const inC = L.interior, lift = inC && inC.l > 60 ? -1 : 1;
+  const trayC = inC ? hslCss(inC) : "#15171c", trayD1 = inC ? hslCss(inC) : "#121418", trayD2 = inC ? hslCss(inC) : "#14161b";
+  const hubC = inC ? toneCss(inC, 14 * lift) : "#3d424b", ringC = inC ? toneCss(inC, -7 * lift) : "#0b0c0f", ring2C = inC ? toneCss(inC, 8 * lift) : "#2c3038";
+  // the disc's hub sits where the disc sits: the gradient is centered there, with the same radius as before (the distance from the tray's middle to its corner),
+  // so the rings keep their size when the disc is not in the middle. (The tray is 92% of the case's width and 94% of its height, 3% from the top.)
+  const trayR = Math.round(Math.hypot(cw * 0.92 / 2, ch * 0.94 / 2)), trayY = ((mY - 0.03) / 0.94 * 100).toFixed(2);
+  // the stripes of the tray (vertical ribs): the old cartridge cases have them, the DS, 3DS and Switch cases and the disc cases do not, unless a game or collection says so
+  const ribs = L.ribs ? "repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 2px, transparent 2px 6px), " : "";
+  const tray = card
+    ? `linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.2)), ${ribs}${trayC}`
+    : `${ribs}radial-gradient(circle ${trayR}px at 50% ${trayY}%, ${hubC} 0 4.5%, ${ringC} 5% 6.5%, ${ring2C} 7% 10.5%, ${trayD1} 11% ${(42 * discK).toFixed(1)}%, rgba(255,255,255,.07) ${(42.6 * discK).toFixed(1)}% ${(43.4 * discK).toFixed(1)}%, ${trayD2} ${(44 * discK).toFixed(1)}% 100%)`;
+  stage.appendChild(box(doc, `left:4%;top:3%;right:4%;bottom:3%;border-radius:${Math.max(2, rad - 2)}px;background:${tray};transform:translateZ(-${d - 2}px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06), inset 0 8px 18px rgba(0,0,0,.5);`));
+  // the narrow strip between the tray and the spine is the inside of the case as well (the frame color shows around the other three edges)
+  stage.appendChild(box(doc, `left:0;top:3%;width:calc(4% + 1px);bottom:3%;background:${trayC};transform:translateZ(-${d - 2}px);`));
+  if (spec) {
+    // a recess in the tray a little bigger than the cartridge
+    const rw = Math.round(cw * spec.wf * 1.08), rh = Math.round(cw * spec.wf * spec.ratio * 1.08);
+    // (shaped like the cartridge itself: its outline and rounded corners, with a lighter rim around it)
+    const rx = Math.round(cw / 2 - rw / 2), ry = Math.round(ch * mY - rh / 2), rz = `transform:translateZ(-${d - 3}px);`;
+    stage.appendChild(box(doc, `left:${rx - 2}px;top:${ry - 2}px;width:${rw + 4}px;height:${rh + 4}px;border-radius:${spec.rad + 2}px;clip-path:${spec.clip};background:rgba(255,255,255,.07);${rz}`));
+    stage.appendChild(box(doc, `left:${rx}px;top:${ry}px;width:${rw}px;height:${rh}px;border-radius:${spec.rad}px;clip-path:${spec.clip};background:rgba(0,0,0,.55);${rz}`));
+  }
+  // walls: spine (left, hinge side), top, bottom, right
+  // the spine has two faces: the inner one (towards the inside of the case) is the interior color, the outer one is the spine's color (the case's own when it has none);
+  // the frame color stays around the outer edges (top, bottom, right)
+  const spine = box(doc, `top:0;bottom:0;left:0;width:${d}px;transform-origin:left center;transform:rotateY(90deg);transform-style:preserve-3d;`);
+  spine.appendChild(box(doc, `inset:0;backface-visibility:hidden;background:${trayC};`));
+  spine.appendChild(box(doc, `inset:0;backface-visibility:hidden;transform:rotateY(180deg);background:linear-gradient(90deg, ${pal.spineA || pal.a}, ${pal.spineB || pal.b});`));
+  stage.appendChild(spine);
+  stage.appendChild(box(doc, `top:0;bottom:0;right:0;width:${d}px;transform-origin:right center;transform:rotateY(-90deg);background:linear-gradient(270deg, ${pal.b}, ${pal.a});`));
+  stage.appendChild(box(doc, `left:0;right:0;top:0;height:${d}px;transform-origin:center top;transform:rotateX(-90deg);background:linear-gradient(0deg, ${pal.b}, ${pal.a});`));
+  stage.appendChild(box(doc, `left:0;right:0;bottom:0;height:${d}px;transform-origin:center bottom;transform:rotateX(90deg);background:linear-gradient(180deg, ${pal.b}, #000);`));
+  // the front cover swings open on the spine
+  const cover = box(doc, `inset:0;transform-origin:left center;transform-style:preserve-3d;`);
+  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;background:${art} center/cover no-repeat, ${pal.b};box-shadow:inset 0 0 0 1px ${pal.line};`));
+  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:translateZ(.6px);background:linear-gradient(90deg, rgba(0,0,0,.35) 0, rgba(255,255,255,.28) 1.6%, rgba(0,0,0,.15) 3.4%, transparent 7%), linear-gradient(115deg, rgba(255,255,255,.34), rgba(255,255,255,0) 32%, rgba(255,255,255,0) 62%, rgba(255,255,255,.12) 74%, transparent 76%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3), inset 0 0 0 4px rgba(255,255,255,.08);`));
+  // inside of the cover: solid, in the interior color (the same as the tray), so nothing of the front art shows through
+  // a light sweep across the cover as the case turns towards you
+  const glint = box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:translateZ(.8px);overflow:hidden;`);
+  const glintBar = box(doc, `top:-20%;bottom:-20%;left:-60%;width:45%;background:linear-gradient(100deg, transparent, rgba(255,255,255,.38), transparent);transform:skewX(-14deg);`);
+  glint.appendChild(glintBar);
+  cover.appendChild(glint);
+  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:rotateY(180deg);background:${trayC};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);`));
+  stage.appendChild(cover);
+  return { cover, glintBar };
+}
+
+/** The inside of the case, open and empty (the cover swung open, no disc or cartridge), for the editor's preview: the same case as in the insert animation, seen
+ *  the way it is when it has opened. cw = the width of the case in pixels. The result is as wide as the open case and as tall as the case. */
+export function buildInteriorPreview(doc: Document, look: Look, cw: number): HTMLElement {
+  const ch = Math.round(cw * 1.5), card = !!CART_OF[look.shapeId];
+  const d = Math.max(4, Math.round(cw * (card ? 0.06 : 0.1)));
+  const rad = Math.max(2, Math.round((look.shape.radius + 2) * cw / 300));
+  const pad = Math.round(cw * 0.1);
+  const outer = box(doc, `position:relative;width:${Math.round(cw * 2.05) + pad}px;height:${ch + pad * 2}px;overflow:visible;`);
+  outer.style.position = "relative";
+  const wrap = box(doc, `left:${Math.round(cw * 1.05)}px;top:${pad}px;width:${cw}px;height:${ch}px;perspective:${Math.round(cw * 4.7)}px;perspective-origin:50% 35%;`);
+  const stage = box(doc, `inset:0;transform-style:preserve-3d;transform:rotateX(6deg) rotateY(-14deg);`);
+  wrap.appendChild(stage);
+  const { cover } = buildCaseBody(doc, stage, look, cw, ch, d, rad, `linear-gradient(160deg, ${look.pal.a}, ${look.pal.b})`, false);
+  cover.style.transform = "rotateY(-160deg)";
+  outer.appendChild(wrap);
+  return outer;
+}
+
 export function runInsert(doc: Document, src: InsertSrc, target: "handheld" | "console", sound = true, opts: InsertOpts = {}): boolean {
   const view = doc.defaultView;
   if (!view || !doc.body || typeof (doc.body as any).animate !== "function") return false;
@@ -2428,54 +2527,9 @@ export function runInsert(doc: Document, src: InsertSrc, target: "handheld" | "c
   wrap.appendChild(floor);
   const stage = box(doc, `inset:0;transform-style:preserve-3d;`);
   wrap.appendChild(stage);
-  const shell = `linear-gradient(135deg, rgba(255,255,255,.10), rgba(0,0,0,.25)), ${pal.b}`;
-  stage.appendChild(box(doc, `inset:0;border-radius:${rad}px;background:${shell};transform:translateZ(-${d}px);box-shadow:0 30px 60px rgba(0,0,0,.55);`));
+  const { cover, glintBar } = buildCaseBody(doc, stage, L, cw, ch, d, rad, art, true);
   const discK = L.shapeId === "gc" ? 0.667 : 1; // a GameCube mini disc is 8 cm, a normal disc 12 cm
   const mY = mediaY(L.shapeId); // height of the disc / cartridge in the case (share of the case height)
-  // inside: the tray with the hub (or a card slot), in the case's interior color (dark plastic when there is none).
-  // Details (the hub, its rings) are a shade lighter than the tray, or a shade darker when the tray itself is light.
-  const inC = L.interior, lift = inC && inC.l > 60 ? -1 : 1;
-  const trayC = inC ? hslCss(inC) : "#15171c", trayD1 = inC ? hslCss(inC) : "#121418", trayD2 = inC ? hslCss(inC) : "#14161b";
-  const hubC = inC ? toneCss(inC, 14 * lift) : "#3d424b", ringC = inC ? toneCss(inC, -7 * lift) : "#0b0c0f", ring2C = inC ? toneCss(inC, 8 * lift) : "#2c3038";
-  // the disc's hub sits where the disc sits: the gradient is centered there, with the same radius as before (the distance from the tray's middle to its corner),
-  // so the rings keep their size when the disc is not in the middle. (The tray is 92% of the case's width and 94% of its height, 3% from the top.)
-  const trayR = Math.round(Math.hypot(cw * 0.92 / 2, ch * 0.94 / 2)), trayY = ((mY - 0.03) / 0.94 * 100).toFixed(2);
-  const tray = card
-    ? `linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.2)), repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 2px, transparent 2px 6px), ${trayC}`
-    : `radial-gradient(circle ${trayR}px at 50% ${trayY}%, ${hubC} 0 4.5%, ${ringC} 5% 6.5%, ${ring2C} 7% 10.5%, ${trayD1} 11% ${(42 * discK).toFixed(1)}%, rgba(255,255,255,.07) ${(42.6 * discK).toFixed(1)}% ${(43.4 * discK).toFixed(1)}%, ${trayD2} ${(44 * discK).toFixed(1)}% 100%)`;
-  stage.appendChild(box(doc, `left:4%;top:3%;right:4%;bottom:3%;border-radius:${Math.max(2, rad - 2)}px;background:${tray};transform:translateZ(-${d - 2}px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06), inset 0 8px 18px rgba(0,0,0,.5);`));
-  // the narrow strip between the tray and the spine is the inside of the case as well (the frame color shows around the other three edges)
-  stage.appendChild(box(doc, `left:0;top:3%;width:calc(4% + 1px);bottom:3%;background:${trayC};transform:translateZ(-${d - 2}px);`));
-  if (spec) {
-    // a recess in the tray a little bigger than the cartridge
-    const rw = Math.round(cw * spec.wf * 1.08), rh = Math.round(cw * spec.wf * spec.ratio * 1.08);
-    // (shaped like the cartridge itself: its outline and rounded corners, with a lighter rim around it)
-    const rx = Math.round(cw / 2 - rw / 2), ry = Math.round(ch * mY - rh / 2), rz = `transform:translateZ(-${d - 3}px);`;
-    stage.appendChild(box(doc, `left:${rx - 2}px;top:${ry - 2}px;width:${rw + 4}px;height:${rh + 4}px;border-radius:${spec.rad + 2}px;clip-path:${spec.clip};background:rgba(255,255,255,.07);${rz}`));
-    stage.appendChild(box(doc, `left:${rx}px;top:${ry}px;width:${rw}px;height:${rh}px;border-radius:${spec.rad}px;clip-path:${spec.clip};background:rgba(0,0,0,.55);${rz}`));
-  }
-  // walls: spine (left, hinge side), top, bottom, right
-  // the spine has two faces: the inner one (towards the inside of the case) is the interior color, the outer one keeps the case's own gradient;
-  // the frame color stays around the outer edges (top, bottom, right)
-  const spine = box(doc, `top:0;bottom:0;left:0;width:${d}px;transform-origin:left center;transform:rotateY(90deg);transform-style:preserve-3d;`);
-  spine.appendChild(box(doc, `inset:0;backface-visibility:hidden;background:${trayC};`));
-  spine.appendChild(box(doc, `inset:0;backface-visibility:hidden;transform:rotateY(180deg);background:linear-gradient(90deg, ${pal.a}, ${pal.b});`));
-  stage.appendChild(spine);
-  stage.appendChild(box(doc, `top:0;bottom:0;right:0;width:${d}px;transform-origin:right center;transform:rotateY(-90deg);background:linear-gradient(270deg, ${pal.b}, ${pal.a});`));
-  stage.appendChild(box(doc, `left:0;right:0;top:0;height:${d}px;transform-origin:center top;transform:rotateX(-90deg);background:linear-gradient(0deg, ${pal.b}, ${pal.a});`));
-  stage.appendChild(box(doc, `left:0;right:0;bottom:0;height:${d}px;transform-origin:center bottom;transform:rotateX(90deg);background:linear-gradient(180deg, ${pal.b}, #000);`));
-  // the front cover swings open on the spine
-  const cover = box(doc, `inset:0;transform-origin:left center;transform-style:preserve-3d;`);
-  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;background:${art} center/cover no-repeat, ${pal.b};box-shadow:inset 0 0 0 1px ${pal.line};`));
-  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:translateZ(.6px);background:linear-gradient(90deg, rgba(0,0,0,.35) 0, rgba(255,255,255,.28) 1.6%, rgba(0,0,0,.15) 3.4%, transparent 7%), linear-gradient(115deg, rgba(255,255,255,.34), rgba(255,255,255,0) 32%, rgba(255,255,255,0) 62%, rgba(255,255,255,.12) 74%, transparent 76%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3), inset 0 0 0 4px rgba(255,255,255,.08);`));
-  // inside of the cover: solid, in the interior color (the same as the tray), so nothing of the front art shows through
-  // a light sweep across the cover as the case turns towards you
-  const glint = box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:translateZ(.8px);overflow:hidden;`);
-  const glintBar = box(doc, `top:-20%;bottom:-20%;left:-60%;width:45%;background:linear-gradient(100deg, transparent, rgba(255,255,255,.38), transparent);transform:skewX(-14deg);`);
-  glint.appendChild(glintBar);
-  cover.appendChild(glint);
-  cover.appendChild(box(doc, `inset:0;border-radius:${rad}px;backface-visibility:hidden;transform:rotateY(180deg);background:${trayC};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);`));
-  stage.appendChild(cover);
   root.appendChild(wrap);
 
   // ---- the disc / card (its own flat layer so the slot can hide it as it goes in) ----

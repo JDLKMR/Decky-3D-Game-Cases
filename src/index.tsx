@@ -6,7 +6,7 @@ import {
 import { Fragment, useEffect, useState } from "react";
 import {
   CART_PRESET_IDS, COLOR_PRESETS, OV_KEYS, THICK_MAX, thicknessName, WEAR_SORTED, THICK_MIN, DISC_PRESET_IDS, HslColor, ItemOv, Look, CheckLine, CustomColor, DEFAULTS, Engine, InsertArt, Provider,
-  SHAPE_IDS, SHAPE_LABELS, Settings, ShapeId, StyleId, WEAR_LABELS, TEMPLATES, TemplateIn, autoWindowColor, whiteWindowColor, buildMedia, caseColorOf, cssToHsl, loadSettings, withLessMotion,
+  SHAPE_IDS, SHAPE_LABELS, Settings, ShapeId, StyleId, WEAR_LABELS, TEMPLATES, TemplateIn, autoWindowColor, whiteWindowColor, buildInteriorPreview, buildMedia, caseColorOf, spineColorOf, cssToHsl, loadSettings, withLessMotion,
   ART_Y_MAX, ART_Y_MIN, LOGO_POS_IDS, LOGO_POS_LABELS, loadTemplates, lookForIds, mediaColorOf, mediaGeom, normId, paletteFor, registerTemplates, saveSettings, styleLabel, templateIds, wearCss,
 } from "./engine";
 import { LaunchGate } from "./launch";
@@ -206,7 +206,7 @@ function allGames(): GameInfo[] {
   return out;
 }
 
-const VERSION = "1.12.3";
+const VERSION = "1.12.4";
 const lifeStats = { api: false, events: 0, last: 0, actions: 0 };
 
 // ---------- optional background part (reports, fallback injection, safe-mode file) ----------
@@ -664,6 +664,20 @@ const CSS = `
 .c3d-chk { width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.6); border-radius: 3px; flex: none; box-sizing: border-box; }
 .c3d-chk.on { background: #1a9fff; border-color: #1a9fff; }
 .c3d-hint { font-size: 13px; opacity: .75; margin: 4px 0 10px 0; line-height: 1.4; }
+/* a setting that can be folded away: a row with the name, what it is set to (and its color) and a triangle; the settings sit under it while it is open */
+.c3d-coll { margin: 8px 0 6px 0; }
+.c3d-colhead { position: relative !important; display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 10px; width: 100% !important; height: 44px !important;
+  min-height: 44px !important; margin: 0 !important; padding: 0 12px !important; box-sizing: border-box !important; text-align: left; font-size: 15px !important; }
+/* The name sits in the exact middle of the row, whatever the setting on the right says; the triangle stays on the left and the setting (with its color) on the right. */
+.c3d-colhead .ttl { position: absolute; left: 50%; top: 0; transform: translateX(-50%); height: 44px; line-height: 44px; max-width: 44%; box-sizing: border-box; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; text-align: center; font-weight: bold; }
+.c3d-colhead .rt { margin-left: auto; display: flex; align-items: center; gap: 8px; max-width: 28%; min-width: 0; }
+.c3d-colhead .sum { min-width: 0; font-size: 13px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c3d-colhead .chev { width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent currentColor; flex: none; }
+.c3d-colhead.open .chev { transform: rotate(90deg); }
+.c3d-colhead .sw2 { width: 16px; height: 16px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.4); }
+.c3d-colbody { margin: 4px 0 10px 6px; padding: 2px 0 0 12px; border-left: 2px solid rgba(255,255,255,.18); }
+.c3d-colbody > div > h2:first-child { display: none; }
 `;
 
 const GRID_COLS: Record<string, number> = { "c3d-seg": 4, "c3d-seg3": 3, "c3d-tabs3": 3, "c3d-grid": 3 };
@@ -715,10 +729,10 @@ const hslCss = (c: HslColor) => `hsl(${c.h}, ${c.s}%, ${c.l}%)`;
 
 // presets and sliders for one color (the disc or cartridge, the band, the frame); no value = automatic.
 // With no color set, the sliders start on the color that is in use now (props.fallback), so a small change starts from what you see.
-function ColorSection(props: { title: string; hint?: string; value: HslColor | undefined; autoLabel?: string; noAuto?: boolean; fallback: HslColor; extra?: { label: string; on: boolean; onClick: () => void }; onChange: (c: HslColor | null) => void }) {
+function ColorSection(props: { title: string; hint?: string; value: HslColor | undefined; autoLabel?: string; noAuto?: boolean; fallback: HslColor; extra?: { label: string; on: boolean; onClick: () => void }; coll?: boolean; onChange: (c: HslColor | null) => void }) {
   const v = props.value;
   const base = v || props.fallback;
-  return (
+  const body = (
     <div>
       <h2>{props.title}</h2>
       {props.hint && <div className="c3d-hint">{props.hint}</div>}
@@ -740,6 +754,10 @@ function ColorSection(props: { title: string; hint?: string; value: HslColor | u
       </div>
     </div>
   );
+  if (!props.coll) return body;
+  const hit = !v ? null : COLOR_PRESETS.filter((p) => p.c.h === v.h && p.c.s === v.s && p.c.l === v.l)[0];
+  const sum = v ? (hit ? hit.name : "Custom") : props.extra && props.extra.on ? props.extra.label : props.autoLabel || "Automatic";
+  return <Coll title={props.title} summary={sum} swatch={hslCss(base)} auto={!v && !(props.extra && props.extra.on)}>{body}</Coll>;
 }
 
 // ---------- still previews (the case, and the disc or cartridge), so they can be looked at without moving ----------
@@ -767,7 +785,7 @@ function BoxPreview(props: { s: Settings; look: Look; art?: string }) {
   return (
     <div style={{ width: W + 48, height: H + 24, perspective: 650, perspectiveOrigin: "50% 40%", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
       <div style={{ position: "relative", width: W, height: H, transformStyle: "preserve-3d", transform: `rotateY(32deg) rotateX(-6deg) translateZ(${-Math.round(d / 2)}px)` }}>
-        <div style={abs({ top: 0, bottom: 0, left: 0, width: d, transformOrigin: "left center", transform: "rotateY(90deg)", background: `linear-gradient(90deg, ${pal.a}, ${pal.b})` })} />
+        <div style={abs({ top: 0, bottom: 0, left: 0, width: d, transformOrigin: "left center", transform: "rotateY(90deg)", background: `linear-gradient(90deg, ${pal.spineA || pal.a}, ${pal.spineB || pal.b})` })} />
         <div style={abs({ top: 0, bottom: 0, right: 0, width: d, transformOrigin: "right center", transform: "rotateY(-90deg)", background: `linear-gradient(270deg, ${pal.b}, ${pal.a})` })} />
         <div style={abs({ top: 0, left: 0, right: 0, height: d, transformOrigin: "center top", transform: "rotateX(-90deg)", background: `linear-gradient(0deg, ${pal.b}, ${pal.a})` })} />
         <div style={abs({ bottom: 0, left: 0, right: 0, height: d, transformOrigin: "center bottom", transform: "rotateX(90deg)", background: `linear-gradient(180deg, ${pal.b}, #000)` })} />
@@ -783,6 +801,22 @@ function BoxPreview(props: { s: Settings; look: Look; art?: string }) {
 }
 
 // the disc or cartridge that goes into the slot, drawn by the same code as the insert animation
+// the inside of the case, open and empty (the same case as in the insert animation, without the disc or cartridge: that is the picture beside it)
+function InteriorPreview(props: { look: Look }) {
+  const { look } = props;
+  const cw = 78, w = Math.round(cw * 2.05) + Math.round(cw * 0.1), h = Math.round(cw * 1.5) + 2 * Math.round(cw * 0.1);
+  return (
+    <div style={{ position: "relative", width: w, height: h, flex: "none" }}
+      ref={(el: any) => {
+        if (!el) return;
+        try {
+          while (el.firstChild) el.removeChild(el.firstChild);
+          el.appendChild(buildInteriorPreview(el.ownerDocument, look, cw));
+        } catch (e) { /* a preview is never worth an error */ }
+      }} />
+  );
+}
+
 function MediaPreview(props: { s: Settings; look: Look; game?: { art: string; logo: string } }) {
   const { look, game } = props;
   // a game's own art when it has loaded; otherwise a stand-in. A game with no logo gets its whole cover, as in the animation.
@@ -856,6 +890,7 @@ function LookPreview(props: { s: Settings; look: Look; note?: string; game?: { a
   return (
     <div className="c3d-preview">
       <BoxPreview s={s} look={look} art={props.game && props.game.art} />
+      <InteriorPreview look={look} />
       <MediaPreview s={s} look={look} game={props.game} />
       <div className="c3d-hint" style={{ margin: 0, flex: 1, minWidth: 0 }}>
         <b>{titleCase(styleLabel(s, look.style))}</b>{"\n"}
@@ -918,10 +953,12 @@ function ovBits(o: ItemOv | undefined): string[] {
   if (o.off === true) a.push("3D off"); else if (o.off === false) a.push("3D on");
   if (o.band === true) a.push("band"); else if (o.band === false) a.push("no band");
   if (o.caseColor) a.push("own case color");
+  if (o.spineColor) a.push("own spine color");
   if (o.bandColor) a.push("own band color");
   if (o.frame === true) a.push("frame"); else if (o.frame === false) a.push("no frame");
   if (o.frameColor) a.push("own frame color");
   if (o.interiorColor) a.push("own interior color");
+  if (o.interiorTexture) a.push(o.interiorTexture === "texture" ? "interior texture" : "no interior texture");
   if (o.slot) a.push(o.slot === "handheld" ? "bottom slot" : "side slot");
   if (o.when) a.push(o.when === "before" ? "before game logo" : "after game logo");
   if (o.insert !== undefined) a.push(o.insert ? "insert on" : "insert off");
@@ -934,10 +971,29 @@ function ovBits(o: ItemOv | undefined): string[] {
   return a;
 }
 
-// Automatic, then two choices (true, false), for a setting a game or collection can decide for itself
-function TriRow(props: { title: string; hint?: string; value: boolean | undefined; yes: string; no: string; onChange: (v: boolean | null) => void; noYes?: boolean }) {
-  const v = props.value;
+// A setting that can be folded away. It starts folded when it is on Automatic (nothing of its own set), so a long list of settings
+// shows what was changed first and the rest can be opened when needed. Once opened it stays open while you change it.
+function Coll(props: { title: string; summary: string; swatch?: string; auto: boolean; children?: any }) {
+  const [open, setOpen] = useState(!props.auto);
   return (
+    <div className="c3d-coll">
+      <DialogButton className={"c3d-colhead" + (open ? " open" : "")} onClick={() => setOpen(!open)}>
+        <span className="chev" />
+        <span className="ttl">{props.title}</span>
+        <span className="rt">
+          {props.swatch && <span className="sw2" style={{ background: props.swatch }} />}
+          <span className="sum">{props.summary}</span>
+        </span>
+      </DialogButton>
+      {open && <div className="c3d-colbody">{props.children}</div>}
+    </div>
+  );
+}
+
+// Automatic, then two choices (true, false), for a setting a game or collection can decide for itself
+function TriRow(props: { title: string; hint?: string; value: boolean | undefined; yes: string; no: string; onChange: (v: boolean | null) => void; noYes?: boolean; coll?: boolean }) {
+  const v = props.value;
+  const body = (
     <div>
       <h2>{props.title}</h2>
       {props.hint && <div className="c3d-hint">{props.hint}</div>}
@@ -948,11 +1004,12 @@ function TriRow(props: { title: string; hint?: string; value: boolean | undefine
       </NavGrid>
     </div>
   );
+  return props.coll ? <Coll title={props.title} summary={v === undefined ? "Automatic" : v ? props.yes : props.no} auto={v === undefined}>{body}</Coll> : body;
 }
 
 // Automatic, then any number of choices, for a setting a game or collection can decide for itself
-function ChoiceRow<V extends string>(props: { title: string; hint?: string; value: V | undefined; options: [V, string][]; onChange: (v: V | null) => void }) {
-  return (
+function ChoiceRow<V extends string>(props: { title: string; hint?: string; value: V | undefined; options: [V, string][]; onChange: (v: V | null) => void; coll?: boolean }) {
+  const body = (
     <div>
       <h2>{props.title}</h2>
       {props.hint && <div className="c3d-hint">{props.hint}</div>}
@@ -962,14 +1019,17 @@ function ChoiceRow<V extends string>(props: { title: string; hint?: string; valu
       </NavGrid>
     </div>
   );
+  const cur = props.options.filter((o) => o[0] === props.value)[0];
+  return props.coll ? <Coll title={props.title} summary={cur ? cur[1] : "Automatic"} auto={props.value === undefined}>{body}</Coll> : body;
 }
 
 
 // how thick the box is. Two separate things: which thickness it starts from (standard, or the preset's own), and a percentage on top of that.
 // Nothing selected in either = automatic / no adjustment (exactly one button is highlighted in the first row).
-function ThicknessSection(props: { title: string; mode: "thin" | "standard" | "thick" | "varied" | undefined; value: number | undefined; onMode: (m: "thin" | "standard" | "thick" | "varied" | null) => void; onChange: (v: number | null) => void }) {
+function ThicknessSection(props: { title: string; mode: "thin" | "standard" | "thick" | "varied" | undefined; value: number | undefined; onMode: (m: "thin" | "standard" | "thick" | "varied" | null) => void; onChange: (v: number | null) => void; coll?: boolean }) {
   const v = props.value;
-  return (
+  const MODE_NAMES = { varied: "Preset-Variable", standard: "Standard", thin: "Thin", thick: "Thick" };
+  const body = (
     <div>
       <h2>{props.title}</h2>
       <NavGrid cls="c3d-grid">
@@ -986,6 +1046,8 @@ function ThicknessSection(props: { title: string; mode: "thin" | "standard" | "t
       </div>
     </div>
   );
+  const sum = [props.mode ? MODE_NAMES[props.mode] : "", v !== undefined ? `${Math.round(v * 100)}%` : ""].filter(Boolean).join(", ") || "Automatic";
+  return props.coll ? <Coll title={props.title} summary={sum} auto={!props.mode && v === undefined}>{body}</Coll> : body;
 }
 
 function PresetButton(props: { s: Settings; id: StyleId; on: boolean; first?: boolean; onClick: () => void }) {
@@ -994,11 +1056,6 @@ function PresetButton(props: { s: Settings; id: StyleId; on: boolean; first?: bo
       <Swatch s={props.s} id={props.id} /><span className="nm">{styleLabel(props.s, props.id)}</span>
     </DialogButton>
   );
-}
-
-// headers of one game's, collection's or selection's settings: "Insert Animation for this Game" (every word capitalized, except "for this")
-function hdr(base: string, target: Target): string {
-  return `${base} for ${target.kind === "coll" ? "this Collection" : target.kind === "bulk" ? "these Games" : "this Game"}`;
 }
 
 function Picker(props: { s: Settings; target: Target; onPick: (id: StyleId | null) => void; onPatch: (p: OvPatch) => void; onReset: () => void; onBack: () => void }) {
@@ -1010,21 +1067,21 @@ function Picker(props: { s: Settings; target: Target; onPick: (id: StyleId | nul
   const custom = s.customs.map((c) => "custom:" + c.id);
   const tpls = templateIds();
   const patch = props.onPatch;
-  const H = (base: string) => hdr(base, target);
+  const H = (base: string) => base; // the titles are plain: whether it is a game or a collection is clear from the page
   const gameImgs = useGameImages(target.kind === "game" ? target.id : null);
   const bandFb = cssToHsl(look.pal.band) || { h: 0, s: 0, l: 50 };
   const frameFb = cssToHsl(look.pal.frame || look.pal.band) || { h: 0, s: 0, l: 50 };
   return (
     <div>
-      <h2>Look for: {target.name}</h2>
+      <h2>Settings for: {target.name}</h2>
       <NavGrid cls="c3d-seg3" cols={isDefault ? 1 : 2}>
         <DialogButton onClick={props.onBack}>Back</DialogButton>
         {!isDefault && <DialogButton onClick={props.onReset}>Reset</DialogButton>}
       </NavGrid>
       <LookPreview s={s} look={look} game={target.kind === "game" ? gameImgs : undefined} note={target.kind === "bulk" ? "(the first selected game)" : undefined} />
+      <Coll title="Preset" summary={cur ? styleLabel(s, cur) : `Automatic (${styleLabel(s, s.color)})`} auto={!isDefault}>
       {!isDefault && (<div>
         <h2>Preset</h2>
-        <div className="c3d-hint">Choose a console preset below or select Automatic for the default preset ({styleLabel(s, s.color)}).</div>
         <NavGrid cls="c3d-grid">
           <DialogButton className={"c3d-first" + (!cur ? " on" : "")} onClick={() => props.onPick(null)}>Automatic</DialogButton>
         </NavGrid>
@@ -1045,31 +1102,39 @@ function Picker(props: { s: Settings; target: Target; onPick: (id: StyleId | nul
         <h2>Templates</h2>
         <NavGrid cls="c3d-grid">{tpls.map((id) => <PresetButton key={id} s={s} id={id} on={cur === id} first={isDefault && cur === id} onClick={() => props.onPick(id)} />)}</NavGrid>
       </div>)}
+      </Coll>
       {!isDefault && (<div>
         <div className="c3d-overrides">
           <h2>Overrides</h2>
           <div className="c3d-hint">Everything below overrides their equivalent global settings when something other than Automatic is set.</div>
         </div>
-        <TriRow title={H("3D Case")} value={ov.off === undefined ? undefined : !ov.off} yes="On" no="Off" noYes={target.kind === "coll"} onChange={(v) => patch({ off: v === null ? null : !v })} />
-        <TriRow title={H("Insert Animation")} value={ov.insert} yes="On" no="Off" onChange={(v) => patch({ insert: v })} />
-        <TriRow title={H("Eject Animation")} value={ov.eject} yes="On" no="Off" onChange={(v) => patch({ eject: v })} />
-        <ChoiceRow title={H("Slot")} value={ov.slot} options={[["handheld", "Bottom Slot"], ["console", "Side Slot"]]} onChange={(v) => patch({ slot: v })} />
-        <ChoiceRow title={H("Game Logo Timing")} value={ov.when} options={[["before", "Before Game Logo"], ["after", "After Game Logo"]]} onChange={(v) => patch({ when: v })} />
-        <h2>{H("Case & Disc/Cartridge")}</h2>
-        <NavGrid cls="c3d-grid">
-          <DialogButton className={!ov.shape ? "on" : ""} onClick={() => patch({ shape: null })}>Automatic</DialogButton>
-          {SHAPE_IDS.map((sh) => <DialogButton key={sh} className={ov.shape === sh ? "on" : ""} onClick={() => patch({ shape: sh })}>{SHAPE_LABELS[sh]}</DialogButton>)}
-        </NavGrid>
-        <ThicknessSection title={H("Case Thickness")} mode={ov.thickMode} value={ov.thick} onMode={(m) => patch({ thickMode: m })} onChange={(v) => patch({ thick: v })} />
-        <ColorSection title={H("Case Color")} value={ov.caseColor} fallback={caseColorOf(look)} onChange={(c) => patch({ caseColor: c })} />
-        <ColorSection title={H("Disc/Cartridge Color")} value={ov.media} fallback={mediaColorOf(look)} onChange={(c) => patch({ media: c })} />
-        <ChoiceRow title={H("Disc/Cartridge Print")} value={ov.art} options={PRINT_OPTIONS} onChange={(v) => patch({ art: v })} />
+        <TriRow coll title={H("3D Case")} value={ov.off === undefined ? undefined : !ov.off} yes="On" no="Off" noYes={target.kind === "coll"} onChange={(v) => patch({ off: v === null ? null : !v })} />
+        <TriRow coll title={H("Insert Animation")} value={ov.insert} yes="On" no="Off" onChange={(v) => patch({ insert: v })} />
+        <TriRow coll title={H("Eject Animation")} value={ov.eject} yes="On" no="Off" onChange={(v) => patch({ eject: v })} />
+        <ChoiceRow coll title={H("Slot")} value={ov.slot} options={[["handheld", "Bottom Slot"], ["console", "Side Slot"]]} onChange={(v) => patch({ slot: v })} />
+        <ChoiceRow coll title={H("Game Logo Timing")} value={ov.when} options={[["before", "Before Game Logo"], ["after", "After Game Logo"]]} onChange={(v) => patch({ when: v })} />
+        <Coll title={H("Case & Disc/Cartridge")} summary={ov.shape ? SHAPE_LABELS[ov.shape] : "Automatic"} auto={!ov.shape}>
+          <NavGrid cls="c3d-grid">
+            <DialogButton className={!ov.shape ? "on" : ""} onClick={() => patch({ shape: null })}>Automatic</DialogButton>
+            {SHAPE_IDS.map((sh) => <DialogButton key={sh} className={ov.shape === sh ? "on" : ""} onClick={() => patch({ shape: sh })}>{SHAPE_LABELS[sh]}</DialogButton>)}
+          </NavGrid>
+        </Coll>
+        <ThicknessSection coll title={H("Case Thickness")} mode={ov.thickMode} value={ov.thick} onMode={(m) => patch({ thickMode: m })} onChange={(v) => patch({ thick: v })} />
+        <ColorSection coll title={H("Case Color")} value={ov.caseColor} fallback={caseColorOf(look)} onChange={(c) => patch({ caseColor: c })} />
+        <ColorSection coll title={H("Spine Color")} value={ov.spineColor} fallback={spineColorOf(look)} onChange={(c) => patch({ spineColor: c })} />
+        <TriRow coll title={H("Band")} value={ov.band} yes="Band" no="No Band" onChange={(v) => patch({ band: v })} />
+        <ColorSection coll title={H("Band Color")} value={ov.bandColor} fallback={bandFb} onChange={(c) => patch({ bandColor: c })} />
+        <TriRow coll title={H("Frame")} value={ov.frame} yes="Frame" no="No Frame" onChange={(v) => patch({ frame: v })} />
+        <ColorSection coll title={H("Frame Color")} value={ov.frameColor} fallback={frameFb} onChange={(c) => patch({ frameColor: c })} />
+        <ColorSection coll title={H("Case Interior Color")} value={ov.interiorColor} fallback={look.interior || INTERIOR_BLACK} onChange={(c) => patch({ interiorColor: c })} />
+        <ChoiceRow coll title={H("Case Interior Texture")} value={ov.interiorTexture} options={[["texture", "Texture"], ["none", "No Texture"]]} onChange={(v) => patch({ interiorTexture: v })} />
+        <ColorSection coll title={H("Disc/Cartridge Color")} value={ov.media} fallback={mediaColorOf(look)} onChange={(c) => patch({ media: c })} />
+        <ChoiceRow coll title={H("Disc/Cartridge Print")} value={ov.art} options={PRINT_OPTIONS} onChange={(v) => patch({ art: v })} />
         {look.art === "logo" && !mediaGeom(look.shapeId).card && (
-          <ChoiceRow title={H("Logo Position")} value={ov.logoPos} options={LOGO_POS_IDS.map((id): [typeof id, string] => [id, LOGO_POS_LABELS[id]])} onChange={(v) => patch({ logoPos: v })} />
+          <ChoiceRow coll title={H("Logo Position")} value={ov.logoPos} options={LOGO_POS_IDS.map((id): [typeof id, string] => [id, LOGO_POS_LABELS[id]])} onChange={(v) => patch({ logoPos: v })} />
         )}
         {look.art === "cover" && (
-          <div>
-            <h2>{H("Cover Art Position")}</h2>
+          <Coll title={H("Cover Art Position")} summary={ov.artY === undefined ? "Automatic" : `${ov.artY}%`} auto={ov.artY === undefined}>
             <NavGrid cls="c3d-grid">
               <DialogButton className={ov.artY === undefined ? "on" : ""} onClick={() => patch({ artY: null })}>Automatic</DialogButton>
             </NavGrid>
@@ -1077,24 +1142,20 @@ function Picker(props: { s: Settings; target: Target; onPick: (id: StyleId | nul
               <SliderField label="Adjust Art Vertically" value={ov.artY === undefined ? 0 : ov.artY} min={ART_Y_MIN} max={ART_Y_MAX} step={1} showValue valueSuffix="%"
                 onChange={(x: number) => patch({ artY: x })} />
             </div>
-          </div>
+          </Coll>
         )}
         {mediaGeom(look.shapeId).card && (
-          <ColorSection title={H("Art Window Color")} value={ov.window} autoLabel="Automatic"
+          <ColorSection coll title={H("Art Window Color")} value={ov.window} autoLabel="Automatic"
             extra={{ label: "Match Cartridge", on: ov.windowMode === "match" && !ov.window, onClick: () => patch({ windowMode: "match", window: null }) }}
             fallback={look.windowMode === "match" ? mediaColorOf(look) : look.windowMode === "white" ? whiteWindowColor() : autoWindowColor()}
             onChange={(c) => patch({ window: c, windowMode: null })} />
         )}
-        <TriRow title={H("Band")} value={ov.band} yes="Band" no="No Band" onChange={(v) => patch({ band: v })} />
-        <ColorSection title={H("Band Color")} value={ov.bandColor} fallback={bandFb} onChange={(c) => patch({ bandColor: c })} />
-        <TriRow title={H("Frame")} value={ov.frame} yes="Frame" no="No Frame" onChange={(v) => patch({ frame: v })} />
-        <ColorSection title={H("Frame Color")} value={ov.frameColor} fallback={frameFb} onChange={(c) => patch({ frameColor: c })} />
-        <ColorSection title={H("Case Interior Color")} value={ov.interiorColor} fallback={look.interior || INTERIOR_BLACK} onChange={(c) => patch({ interiorColor: c })} />
-        <h2>{H("Wear")}</h2>
-        <NavGrid cls="c3d-grid">
-          <DialogButton className={!ov.wear ? "on" : ""} onClick={() => patch({ wear: null })}>Automatic</DialogButton>
-          {WEAR_SORTED.map((w) => <DialogButton key={w} className={ov.wear === w ? "on" : ""} onClick={() => patch({ wear: w })}>{WEAR_LABELS[w]}</DialogButton>)}
-        </NavGrid>
+        <Coll title={H("Wear")} summary={ov.wear ? WEAR_LABELS[ov.wear] : "Automatic"} auto={!ov.wear}>
+          <NavGrid cls="c3d-grid">
+            <DialogButton className={!ov.wear ? "on" : ""} onClick={() => patch({ wear: null })}>Automatic</DialogButton>
+            {WEAR_SORTED.map((w) => <DialogButton key={w} className={ov.wear === w ? "on" : ""} onClick={() => patch({ wear: w })}>{WEAR_LABELS[w]}</DialogButton>)}
+          </NavGrid>
+        </Coll>
       </div>)}
     </div>
   );

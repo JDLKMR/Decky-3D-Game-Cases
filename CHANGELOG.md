@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.12.4
+Update from 1.12.3: install the new zip the same way as before. Your looks, wears, names and settings are kept.
+
+### Case Color, Spine Color, Frame Color and the inside of the case
+- **Case Color** is the color of the case's four sides, as before.
+- **Case Interior Color** on Automatic now follows the **Case Color** (it used to follow the Frame Color). The whole inside of the case has it: the tray, the inner face of the spine and the inside of the front cover. (The old cartridge cases without a frame, NES, SNES, N64, GB, GBC and GBA, keep their black interior on Automatic, as before.)
+- New **Spine Color** setting: the color of the outside of the spine only. Automatic is the Case Color (or the preset's own spine color); the other three sides keep the Case Color. It is shown in the library's 3D case and in the insert and eject animation. Setting a Case Color of your own recolors the spine too, unless you also set a Spine Color.
+- **Frame** and **Frame Color** stay as they were (the frame around the front cover, in the Case Color on Automatic), but the Frame Color no longer changes the inside of the case.
+- New **Case Interior Texture** setting, under Case Interior Color: Automatic, Texture or No Texture, for the vertical stripes of the tray in the insert and eject animation. Automatic keeps the stripes for the NES, SNES, N64, GB, GBC and GBA cases only: **the DS, 3DS, Switch and Switch 2 cases no longer have them**, nor do the disc cases (Texture adds them to any case).
+
+### Presets
+- **DS**: black case, black frame, white spine.
+- **Wii U**: white spine.
+- **Switch**: the case color (and frame) of the PS1/PS3 case, with a red spine. **Switch 2** is unchanged.
+
+### Folding settings
+- In a game's or collection's Look, every setting is now a row that can be folded. A setting that is on **Automatic** starts folded, with its name and what it is set to (and its color, for colors) on the row, so only what you changed is open and the long list is much easier to move through. Select a row to open or fold it; one you open stays open while you change it.
+- The **Preset** row starts folded on the pages of games and collections, even when a preset is set (the row shows which). On the page of the global default it starts open.
+- The rows' names no longer end in "for this Game" or "for this Collection", the name of a row stays in the exact middle of it whatever the setting on the right says, and the page heading now reads "Settings for: ...".
+- The small explanations under the Preset, Spine Color, Case Interior Color and Case Interior Texture rows are gone.
+- Band, Band Color, Frame and Frame Color now come right after Spine Color, followed by Case Interior Color and Case Interior Texture.
+- The preview at the top of the page has a third picture, between the closed case and the disc or cartridge: the inside of the case, open and empty (the same case as in the insert animation, with its colors, stripes and empty recess).
+
 ## 1.12.3
 Update from 1.12.2: install the new zip the same way as before. Your looks, wears, names and settings are kept.
 
@@ -13,6 +36,9 @@ Update from 1.12.2: install the new zip the same way as before. Your looks, wear
 - When the case opens, the inside of the front cover is now solid, in the same color as the tray (the Case Interior Color, which on Automatic follows the preset's frame color), instead of a see-through sleeve. The game's front cover no longer shows faintly through it.
 - The inner face of the spine, and the narrow strip of the case between it and the tray, are now the inside color too, instead of the frame color. The frame color is only visible around the outer edges of the open case (top, bottom and right), for example the white frame of the DS case.
   The outside of the spine keeps its own color.
+
+### DS case
+- The inside of the DS case no longer has the vertical stripes (ribbing) that the cartridge cases have: it is a plain plastic case like a DVD case. The other cartridge cases (NES, SNES, N64, GB, GBC, GBA, 3DS, Switch, Switch 2) keep their stripes.
 
 ### Animated covers and logos in the insert and eject animation
 - An animated logo (or cover) could fail to load in time: the logo was only waited for 0.8 s (the cover 1.5 s), and a big animated file that was late meant the disc or cartridge got the fitted cover instead (or no cover at all). It now waits up to 3 s for the logo and for a cover that is not on screen, so a slow file no longer decides the result.
