@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.12.5
+Update from 1.12.4: install the new zip the same way as before. Your settings are moved to the new settings file on first start.
+
+### Settings storage
+- Settings are now saved in `~/homebrew/settings/3d-game-cases/settings.json` instead of Steam's browser storage, so clearing browser data no longer wipes them. A damaged file is set aside as `settings.json.bad`.
+
+### Bands and frames
+- **Bands** are now off by default (a saved choice is kept).
+- With both a band and a frame, the frame's top and sides are drawn over the band.
+- **Frame** and **Frame Color** now come above **Band** and **Band Color**, in game and collection settings and in the preset editor.
+
+### Presets
+- **PS4/PS5** is split into **PS4** (same look as before) and **PS5** (white spine). Saved PS4/PS5 choices become PS5.
+- Spine colors: **PS1/PS3** and **Xbox** black, **Xbox 360** white, **Xbox One/Series** dark gray.
+
+### Configurator and panel
+- New **Only Changed** button on the Games tab: lists only games with settings of their own.
+- **Show Uninstalled Games** is renamed to **Show Uninstalled**.
+- The **First time?** section of the panel is removed.
+- **Insert** and **eject** animations are now on by default (a saved choice is kept).
+- Panel: the **3D Game Cases** heading is removed, and **Effects** moved to the top, below **Configuration**. **Effects**, **Global Settings** and **Tools** have larger headings.
+- Panel: new **Game Cover** heading, with **Frames** now above **Bands**.
+- **Variable Case Thickness** is now the **Auto** button under **Case Thickness**. Auto uses each preset’s own thickness, and Standard for the rest.
+- The **Thin** and **Thick** case shapes are removed (use **Case Thickness**), and the **Standard** shape is renamed to **DVD**. Saved Thin and Thick choices for all games, a game or a collection become a DVD case with that thickness; your own presets that used them become a normal DVD case.
+- Game and collection **Case Thickness** no longer has **Preset-Variable**, and its buttons are in the same order as the panel’s.
+- Panel: **Disc and Cartridge Print** is now part of **Animations**, and **Case & Disc/Cartridge** comes before it.
+- Panel: the motion buttons moved to the bottom of **Effects**, under a **Motion Amount** heading, and are now named and ordered **Full**, **Less** and **Less (Battery Only)**.
+- **Case Interior Color** now also covers the insides of the top, right and bottom sides; the case color stays on the outside.
+- The **Fallback** buttons under **Tools** have their two words on separate lines.
+- **Insert Speed** and **Eject Speed** now move in steps of 25% instead of 50%.
+- With the **Side** slot, a cartridge now turns so its bottom goes into the slot first. Discs are unchanged.
+- Discs no longer tip edge-on as they go into either slot.
+- Games tab: the four top buttons fit in one row (**Filter Collections** second, **Show Uninstalled** last), and non-Steam games no longer have a "(non-Steam)" label.
+
 ## 1.12.4
 Update from 1.12.3: install the new zip the same way as before. Your looks, wears, names and settings are kept.
 

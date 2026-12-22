@@ -7,7 +7,7 @@ import { Fragment, useEffect, useState } from "react";
 import {
   CART_PRESET_IDS, COLOR_PRESETS, OV_KEYS, THICK_MAX, thicknessName, WEAR_SORTED, THICK_MIN, DISC_PRESET_IDS, HslColor, ItemOv, Look, CheckLine, CustomColor, DEFAULTS, Engine, InsertArt, Provider,
   SHAPE_IDS, SHAPE_LABELS, Settings, ShapeId, StyleId, WEAR_LABELS, TEMPLATES, TemplateIn, autoWindowColor, whiteWindowColor, buildInteriorPreview, buildMedia, caseColorOf, spineColorOf, cssToHsl, loadSettings, withLessMotion,
-  ART_Y_MAX, ART_Y_MIN, LOGO_POS_IDS, LOGO_POS_LABELS, loadTemplates, lookForIds, mediaColorOf, mediaGeom, normId, paletteFor, registerTemplates, saveSettings, styleLabel, templateIds, wearCss,
+  ART_Y_MAX, ART_Y_MIN, LOGO_POS_IDS, LOGO_POS_LABELS, loadTemplates, dropBrowserSettings, sanitize, lookForIds, mediaColorOf, mediaGeom, normId, paletteFor, registerTemplates, styleLabel, templateIds, wearCss,
 } from "./engine";
 import { LaunchGate } from "./launch";
 
@@ -222,6 +222,8 @@ async function be<T>(fn: () => Promise<T>, ms?: number): Promise<T | null> {
   try { return await withTimeout(fn(), ms || 4000); } catch (e) { return null; }
 }
 const cPing = callable<[], any>("ping");
+const cLoadSettings = callable<[], any>("load_settings");
+const cSaveSettings = callable<[string], boolean>("save_settings");
 const cGetSafe = callable<[], boolean>("get_safe_mode");
 const cSetSafe = callable<[boolean], boolean>("set_safe_mode");
 const cSaveReport = callable<[string], any>("save_report");
@@ -234,7 +236,9 @@ const cGetTpl = callable<[string], any>("get_template");
 // ---------- shared state ----------
 
 let engine: Engine | null = null;
-let current: Settings = loadSettings();
+let current: Settings = sanitize({});
+let fileReady = false; // the settings file is never written before it has been read, so defaults cannot replace it
+let saveTimer: any = null;
 const listeners = new Set<() => void>();
 const fb = { active: false, targets: 0, error: "" };
 let lastReport = "";
@@ -283,9 +287,35 @@ function watchBattery(): void {
   } catch (e) { /* ignore */ }
 }
 
+async function writeSettings(s: Settings): Promise<boolean> {
+  return (await be(() => cSaveSettings(JSON.stringify(s)), 5000)) === true;
+}
+function flushSave(): void {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer); saveTimer = null;
+  void writeSettings(current);
+}
+function queueSave(): void {
+  if (!fileReady) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 250); // sliders change many times a second
+}
+async function readStored(): Promise<boolean> {
+  const r = await be(() => cLoadSettings(), 5000);
+  if (!r || !r.ok) return false;
+  if (r.text) {
+    try { current = sanitize(JSON.parse(r.text)); } catch (e) { return false; }
+  } else {
+    current = loadSettings(); // first run with the file: move over what browser storage still has
+    if (await writeSettings(current)) dropBrowserSettings();
+  }
+  fileReady = true;
+  return true;
+}
+
 function commit(next: Settings) {
   current = next;
-  saveSettings(next);
+  queueSave();
   if (engine) engine.update(forEngine(next));
   if (fb.active) schedulePush();
   notify();
@@ -551,9 +581,7 @@ async function runSelfCheck(): Promise<{ lines: string[]; failed: boolean }> {
   if (current.safeMode) { add("warn", "Safe mode", "the plugin is switched off on purpose"); return { lines: out, failed: false }; }
   const pong = await be(() => cPing(), 2500);
   add(pong ? "ok" : "warn", "Background part", pong ? "answering (reports and fallback available)" : "not answering; the 3D effect still works, reports and fallback do not");
-  let store = false;
-  try { window.localStorage.setItem("sanso-3d-test", "1"); store = window.localStorage.getItem("sanso-3d-test") === "1"; window.localStorage.removeItem("sanso-3d-test"); } catch (e) { store = false; }
-  add(store ? "ok" : "fail", "Settings storage", store ? "works" : "cannot save settings");
+  add(fileReady ? "ok" : "fail", "Settings file", fileReady ? "read; changes are saved to it" : "could not be read; changes are not being saved");
   const ix = buildIndex(true);
   let sc = 0; ix.byKey.forEach((e) => { if (e.shortcut) sc++; });
   add(ix.byKey.size > 0 ? "ok" : "fail", "Game list read", `${ix.byKey.size} games, ${sc} non-Steam`);
@@ -658,6 +686,9 @@ const CSS = `
   justify-content: flex-start !important; gap: 10px; padding: 0 10px !important; font-size: 13px !important; box-sizing: border-box !important; min-width: 0 !important; }
 .c3d-grid .on { outline: 2px solid #1a9fff; }
 .c3d-grid .c3d-off { opacity: .4; }
+.c3d-top4 .c3d-nr > * { justify-content: center !important; padding: 0 4px !important; font-size: 12.5px !important; line-height: 1.15 !important; text-align: center; }
+.c3d-banner { font-size: 17px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding: 10px 0 6px 0; border-bottom: 3px solid #1a9fff; }
+.c3d-sub { font-size: 13px; font-weight: 700; text-transform: uppercase; opacity: .75; padding-top: 8px; }
 .c3d-card { border: 1px solid rgba(255,255,255,.15); border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; }
 .c3d-seg3 .c3d-nr > * { margin: 0 !important; min-width: 0 !important; width: 100% !important; height: 36px !important; min-height: 36px !important; padding: 0 4px !important; font-size: 12px !important; line-height: 1.1 !important; display: flex !important; align-items: center !important; justify-content: center !important; box-sizing: border-box !important; }
 .c3d-seg3 .on { background: #1a9fff !important; color: #fff !important; font-weight: bold; }
@@ -790,8 +821,8 @@ function BoxPreview(props: { s: Settings; look: Look; art?: string }) {
         <div style={abs({ top: 0, left: 0, right: 0, height: d, transformOrigin: "center top", transform: "rotateX(-90deg)", background: `linear-gradient(0deg, ${pal.b}, ${pal.a})` })} />
         <div style={abs({ bottom: 0, left: 0, right: 0, height: d, transformOrigin: "center bottom", transform: "rotateX(90deg)", background: `linear-gradient(180deg, ${pal.b}, #000)` })} />
         <div style={abs({ inset: 0, borderRadius: r, overflow: "hidden", transform: "translateZ(1px)", background: tpl ? `url(${JSON.stringify(tpl.url)}) center / cover no-repeat, ${pal.b}` : frameOn ? (pal.frame || pal.band) : "#1b1e24", boxShadow: `inset 0 0 0 1px ${pal.line}` })}>
-          {!tpl && <div style={abs({ left: frameOn ? "2.6%" : 0, right: frameOn ? "2.6%" : 0, top: frameOn ? (look.band ? "5.2%" : "2.6%") : 0, bottom: frameOn && !look.band ? "2.6%" : 0, background: artBg })} />}
-          {!tpl && look.band && <div style={abs({ left: 0, right: 0, top: 0, height: "5.2%", background: pal.band, borderBottom: "1px solid rgba(0,0,0,.35)" })} />}
+          {!tpl && <div style={abs({ left: frameOn ? "2.6%" : 0, right: frameOn ? "2.6%" : 0, top: frameOn ? (look.band ? "7.8%" : "2.6%") : 0, bottom: frameOn && !look.band ? "2.6%" : 0, background: artBg })} />}
+          {!tpl && look.band && <div style={abs({ left: frameOn ? "2.6%" : 0, right: frameOn ? "2.6%" : 0, top: frameOn ? "2.6%" : 0, height: "5.2%", background: pal.band, borderBottom: "1px solid rgba(0,0,0,.35)" })} />}
           <div style={abs({ inset: 0, background: wearCss(look.wear) })} />
           <div style={abs({ inset: 0, background: "linear-gradient(112deg, rgba(255,255,255,.30), rgba(255,255,255,0) 32%)" })} />
         </div>
@@ -947,7 +978,7 @@ function ovBits(o: ItemOv | undefined): string[] {
   if (!o) return [];
   const a: string[] = [];
   if (o.shape) a.push(SHAPE_LABELS[o.shape]);
-  if (o.thickMode) a.push(o.thickMode === "varied" ? "varying thickness" : o.thickMode + " case");
+  if (o.thickMode) a.push(o.thickMode + " case");
   if (o.thick !== undefined) a.push(`${Math.round(o.thick * 100)}% thick`);
   if (o.media) a.push("own disc/cartridge color");
   if (o.off === true) a.push("3D off"); else if (o.off === false) a.push("3D on");
@@ -1026,17 +1057,16 @@ function ChoiceRow<V extends string>(props: { title: string; hint?: string; valu
 
 // how thick the box is. Two separate things: which thickness it starts from (standard, or the preset's own), and a percentage on top of that.
 // Nothing selected in either = automatic / no adjustment (exactly one button is highlighted in the first row).
-function ThicknessSection(props: { title: string; mode: "thin" | "standard" | "thick" | "varied" | undefined; value: number | undefined; onMode: (m: "thin" | "standard" | "thick" | "varied" | null) => void; onChange: (v: number | null) => void; coll?: boolean }) {
+function ThicknessSection(props: { title: string; mode: "thin" | "standard" | "thick" | undefined; value: number | undefined; onMode: (m: "thin" | "standard" | "thick" | null) => void; onChange: (v: number | null) => void; coll?: boolean }) {
   const v = props.value;
-  const MODE_NAMES = { varied: "Preset-Variable", standard: "Standard", thin: "Thin", thick: "Thick" };
+  const MODE_NAMES = { standard: "Standard", thin: "Thin", thick: "Thick" };
   const body = (
     <div>
       <h2>{props.title}</h2>
-      <NavGrid cls="c3d-grid">
+      <NavGrid cls="c3d-grid" cols={4}>
         <DialogButton className={!props.mode ? "on" : ""} onClick={() => props.onMode(null)}>Automatic</DialogButton>
-        <DialogButton className={props.mode === "varied" ? "on" : ""} onClick={() => props.onMode("varied")}>Preset-Variable</DialogButton>
-        <DialogButton className={props.mode === "standard" ? "on" : ""} onClick={() => props.onMode("standard")}>Standard</DialogButton>
         <DialogButton className={props.mode === "thin" ? "on" : ""} onClick={() => props.onMode("thin")}>Thin</DialogButton>
+        <DialogButton className={props.mode === "standard" ? "on" : ""} onClick={() => props.onMode("standard")}>Standard</DialogButton>
         <DialogButton className={props.mode === "thick" ? "on" : ""} onClick={() => props.onMode("thick")}>Thick</DialogButton>
         {v !== undefined && <DialogButton onClick={() => props.onChange(null)}>Remove the adjustment</DialogButton>}
       </NavGrid>
@@ -1122,10 +1152,10 @@ function Picker(props: { s: Settings; target: Target; onPick: (id: StyleId | nul
         <ThicknessSection coll title={H("Case Thickness")} mode={ov.thickMode} value={ov.thick} onMode={(m) => patch({ thickMode: m })} onChange={(v) => patch({ thick: v })} />
         <ColorSection coll title={H("Case Color")} value={ov.caseColor} fallback={caseColorOf(look)} onChange={(c) => patch({ caseColor: c })} />
         <ColorSection coll title={H("Spine Color")} value={ov.spineColor} fallback={spineColorOf(look)} onChange={(c) => patch({ spineColor: c })} />
-        <TriRow coll title={H("Band")} value={ov.band} yes="Band" no="No Band" onChange={(v) => patch({ band: v })} />
-        <ColorSection coll title={H("Band Color")} value={ov.bandColor} fallback={bandFb} onChange={(c) => patch({ bandColor: c })} />
         <TriRow coll title={H("Frame")} value={ov.frame} yes="Frame" no="No Frame" onChange={(v) => patch({ frame: v })} />
         <ColorSection coll title={H("Frame Color")} value={ov.frameColor} fallback={frameFb} onChange={(c) => patch({ frameColor: c })} />
+        <TriRow coll title={H("Band")} value={ov.band} yes="Band" no="No Band" onChange={(v) => patch({ band: v })} />
+        <ColorSection coll title={H("Band Color")} value={ov.bandColor} fallback={bandFb} onChange={(c) => patch({ bandColor: c })} />
         <ColorSection coll title={H("Case Interior Color")} value={ov.interiorColor} fallback={look.interior || INTERIOR_BLACK} onChange={(c) => patch({ interiorColor: c })} />
         <ChoiceRow coll title={H("Case Interior Texture")} value={ov.interiorTexture} options={[["texture", "Texture"], ["none", "No Texture"]]} onChange={(v) => patch({ interiorTexture: v })} />
         <ColorSection coll title={H("Disc/Cartridge Color")} value={ov.media} fallback={mediaColorOf(look)} onChange={(c) => patch({ media: c })} />
@@ -1196,8 +1226,8 @@ function PresetEditor(props: { s: Settings; c: CustomColor; onBack: () => void }
       <ColorSection title="Preset color" noAuto={true} value={{ h: c.h, s: c.s, l: c.l }} fallback={{ h: 210, s: 70, l: 45 }}
         hint="The color of the case: its sides and back and, unless you pick a band color below, its band."
         onChange={(v) => { if (v) upd({ h: v.h, s: v.s, l: v.l }); }} />
-      <ColorSection title="Band color" hint="The strip along the top of the cover. Same as the preset = the preset color." value={c.band} autoLabel="Same as the preset" fallback={cssToHsl(look.pal.band) || { h: 0, s: 0, l: 92 }} onChange={(v) => setOpt("band", v)} />
       <ColorSection title="Frame color" hint="The color around the art, for example a black frame with a white band. Same as the band = no separate frame color." value={c.frame} autoLabel="Same as the band" fallback={cssToHsl(look.pal.frame || look.pal.band) || { h: 220, s: 10, l: 12 }} onChange={(v) => setOpt("frame", v)} />
+      <ColorSection title="Band color" hint="The strip along the top of the cover. Same as the preset = the preset color." value={c.band} autoLabel="Same as the preset" fallback={cssToHsl(look.pal.band) || { h: 0, s: 0, l: 92 }} onChange={(v) => setOpt("band", v)} />
       <ColorSection title="Disc/Cartridge color" hint="The color of the disc or the plastic of the cartridge. Automatic keeps the console's own." value={c.media} fallback={mediaColorOf(look)} onChange={(v) => setOpt("media", v)} />
       <h2>Case & Disc/Cartridge</h2>
       <div className="c3d-hint">Automatic follows the shape set for all games. Pick one to give every game that uses this preset that case and that disc or cartridge (which also decides how thick the box is).</div>
@@ -1217,7 +1247,7 @@ const MAX_PRESETS = 24;
 type PageTab = "games" | "collections" | "presets";
 
 // where you were on the page, kept while you are inside a game's, collection's or preset's settings, so Back (or B) returns to the same tab, search and row
-const nav: { tab: PageTab; q: string; focus: string | null; uninstalled: boolean; colls: string[] } = { tab: "games", q: "", focus: null, uninstalled: false, colls: [] };
+const nav: { tab: PageTab; q: string; focus: string | null; uninstalled: boolean; changed: boolean; colls: string[] } = { tab: "games", q: "", focus: null, uninstalled: false, changed: false, colls: [] };
 const keyClass = (k: string) => "c3d-key-" + k.replace(/[^A-Za-z0-9_-]/g, "_");
 
 // ---- focus ----
@@ -1299,6 +1329,8 @@ function CasesPage() {
   const setTab = (x: PageTab) => { nav.tab = x; setTabState(x); };
   const [uninst, setUninstState] = useState(nav.uninstalled);
   const setUninst = (x: boolean) => { nav.uninstalled = x; setUninstState(x); };
+  const [onlyChanged, setChangedState] = useState(nav.changed);
+  const setOnlyChanged = (x: boolean) => { nav.changed = x; setChangedState(x); };
   const [collFilter, setCollFilterState] = useState<string[]>(nav.colls);
   const setCollFilter = (x: string[]) => { nav.colls = x; setCollFilterState(x); };
   const [collOpen, setCollOpen] = useState(false); // the list of collections to filter the games by
@@ -1316,7 +1348,7 @@ function CasesPage() {
   const collList = collInfo ? collInfo.list : [];
   const activeColls = collFilter.filter((id) => collList.some((c) => c.id === id));
   const inChosenColl = (key: string) => { const of = collInfo && collInfo.byApp.get(key); return !!of && of.some((id) => activeColls.indexOf(id) >= 0); };
-  const matches = games.filter((g) => (uninst || g.installed) && (!needle || g.name.toLowerCase().indexOf(needle) >= 0) && (!activeColls.length || inChosenColl(g.id)));
+  const matches = games.filter((g) => (uninst || g.installed) && (!onlyChanged || !!s.gameOv[g.id]) && (!needle || g.name.toLowerCase().indexOf(needle) >= 0) && (!activeColls.length || inChosenColl(g.id)));
   const toggleColl = (id: string) => setCollFilter(activeColls.indexOf(id) >= 0 ? activeColls.filter((x) => x !== id) : [...activeColls, id]);
   const shown = matches.slice(0, 60);
 
@@ -1359,12 +1391,18 @@ function CasesPage() {
     <div>
       <div ref={searchRef}><TextField label="Search games" value={q} onChange={(e: any) => setQ(e.target.value)} /></div>
       <div style={{ height: 8 }} />
-      <NavGrid cls="c3d-grid">
+      <div className="c3d-top4">
+      <NavGrid cls="c3d-grid" cols={4}>
         <DialogButton className={selecting ? "on" : ""} onClick={() => { setSelecting(!selecting); setSel([]); }}>Select Multiple</DialogButton>
-        <DialogButton className={uninst ? "on" : ""} onClick={() => setUninst(!uninst)}>Show Uninstalled Games</DialogButton>
         <DialogButton className={collOpen || activeColls.length ? "on" : ""} onClick={() => setCollOpen(!collOpen)}>
           {activeColls.length ? `Filter Collections (${activeColls.length})` : "Filter Collections"}
         </DialogButton>
+        <DialogButton className={onlyChanged ? "on" : ""} onClick={() => setOnlyChanged(!onlyChanged)}>Only Changed</DialogButton>
+        <DialogButton className={uninst ? "on" : ""} onClick={() => setUninst(!uninst)}>Show Uninstalled</DialogButton>
+      </NavGrid>
+      </div>
+      {selecting && (
+      <NavGrid cls="c3d-grid">
         {selecting && <DialogButton onClick={() => setSel(matches.map((g) => g.id))}>Select all {matches.length} shown by search</DialogButton>}
         {selecting && sel.length > 0 && (
           <DialogButton className="on" onClick={() => setTarget({ kind: "bulk", id: "", name: `${sel.length} selected games`, ids: sel })}>
@@ -1372,6 +1410,7 @@ function CasesPage() {
           </DialogButton>
         )}
       </NavGrid>
+      )}
       {collOpen && (
         collList.length === 0 ? <div className="c3d-hint">No collections found. Make some in your Library first.</div> : (
           <div>
@@ -1401,7 +1440,7 @@ function CasesPage() {
             onClick={() => (selecting ? toggleSel(g.id) : open({ kind: "game", id: g.id, name: g.name }, "game:" + g.id))}>
             {selecting && <div className={"c3d-chk" + (on ? " on" : "")} />}
             <Swatch s={s} id={(o && o.preset) || s.color} />
-            <span className="nm">{g.name}{g.shortcut ? " (non-Steam)" : ""}</span>
+            <span className="nm">{g.name}</span>
             <span className="st">{rowText(o && o.preset, o, "Default")}</span>
           </DialogButton>
         );
@@ -1542,166 +1581,19 @@ function Content() {
   return (
     <div>
       <style>{CSS}</style>
-      {!s.checkedOnce && (
-        <PanelSection title="First time?">
-          <PanelSectionRow>
-            <div className="c3d-note">Press "Run Self-Check" (under Tools, at the bottom) once. It tests every step and shows a pass or fail line for each. A photo of the result is all that is needed if something does not work.</div>
-          </PanelSectionRow>
-        </PanelSection>
-      )}
-      <PanelSection title="3D Game Cases">
+      <PanelSection>
         <PanelSectionRow>
           <ToggleField label="Enabled" checked={s.enabled} onChange={(v: boolean) => change({ enabled: v })} />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem layout="below" description={`Default: ${styleLabel(s, s.color)}`} onClick={() => { nav.tab = "games"; nav.q = ""; nav.focus = null; nav.uninstalled = false; nav.colls = []; Router.CloseSideMenus(); Navigation.Navigate(PAGE); }}>
+          <ButtonItem layout="below" description={`Default: ${styleLabel(s, s.color)}`} onClick={() => { nav.tab = "games"; nav.q = ""; nav.focus = null; nav.uninstalled = false; nav.changed = false; nav.colls = []; Router.CloseSideMenus(); Navigation.Navigate(PAGE); }}>
             Configuration
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
-      {s.enabled && (
-      <PanelSection title="Global Settings">
+      <PanelSection>
         <PanelSectionRow>
-          <ToggleField label="Bands" description="Adds a colored strip along the top of the cover." checked={s.band} onChange={(v: boolean) => change({ band: v })} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ToggleField label="Frames" description="Shrinks game art slightly and adds a border matching the box's color."
-            checked={s.bandFrame} onChange={(v: boolean) => change({ bandFrame: v })} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ToggleField label="Wear" description="Adds visible wear to game cases that increases with playtime." bottomSeparator={s.playWear ? "none" : "standard"}
-            checked={s.playWear} onChange={(v: boolean) => change({ playWear: v })} />
-        </PanelSectionRow>
-        {s.playWear && (
-          <PanelSectionRow>
-            <NavGrid cls="c3d-seg3" cols={2}>
-              {(["slow", "normal", "fast"] as const).map((w) => (
-                <DialogButton key={w} className={!s.wearOverride && s.wearSpeed === w ? "on" : ""} onClick={() => change({ wearSpeed: w, wearOverride: false })}>
-                  {w === "slow" ? "Wear Slowly" : w === "fast" ? "Wear Fast" : "Normal"}
-                </DialogButton>
-              ))}
-              <DialogButton className={s.wearOverride ? "on" : ""} onClick={() => change({ wearOverride: true })}>Override</DialogButton>
-            </NavGrid>
-          </PanelSectionRow>
-        )}
-        {s.playWear && s.wearOverride && (
-          <PanelSectionRow>
-            <div className="c3d-rule c3d-rule-roomy" />
-          </PanelSectionRow>
-        )}
-        {s.playWear && s.wearOverride && (
-          <PanelSectionRow>
-            <NavGrid cls="c3d-seg">
-              {WEAR_SORTED.map((w) => <DialogButton key={w} className={s.wear === w ? "on" : ""} onClick={() => change({ wear: w })}>{WEAR_LABELS[w]}</DialogButton>)}
-            </NavGrid>
-          </PanelSectionRow>
-        )}
-        {s.playWear && (
-          <PanelSectionRow>
-            <div className="c3d-rule" />
-          </PanelSectionRow>
-        )}
-        <PanelSectionRow>
-          <ToggleField label="Variable Case Thickness" description="Allows presets to override the default box thickness."
-            checked={s.varyThickness} onChange={(v: boolean) => change({ varyThickness: v })} />
-        </PanelSectionRow>
-      </PanelSection>
-      )}
-      <PanelSection title="Animations">
-        <PanelSectionRow>
-          <NavGrid cls="c3d-seg3" cols={2}>
-            {([["handheld", "Bottom Slot"], ["console", "Side Slot"]] as ["handheld" | "console", string][]).map(([id, label]) => (
-              <DialogButton key={id} className={s.insertTarget === id ? "on" : ""} onClick={() => change({ insertTarget: id })}>{label}</DialogButton>
-            ))}
-          </NavGrid>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <NavGrid cls="c3d-seg3" cols={2} style={{ marginTop: 10 }}>
-            {(["before", "after"] as const).map((w) => (
-              <DialogButton key={w} className={s.insertWhen === w ? "on" : ""} onClick={() => change({ insertWhen: w })}>
-                {w === "before" ? "Before Game Logo" : "After Game Logo"}
-              </DialogButton>
-            ))}
-          </NavGrid>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ToggleField label="Sounds" checked={s.insertSound} onChange={(v: boolean) => change({ insertSound: v })} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ToggleField label="Enable Insert Animation" checked={s.insertAnim} onChange={(v: boolean) => change({ insertAnim: v })} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <SliderField label="Insert Speed" value={Math.round(s.insertSpeed * 100)} min={50} max={300} step={50} showValue valueSuffix="%"
-            onChange={(v: number) => change({ insertSpeed: v / 100 })} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => { Router.CloseSideMenus(); setTimeout(() => { void playInsertAny(null, false, true); }, 450); }}>
-            Preview Insert Animation
-          </ButtonItem>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ToggleField label="Enable Eject Animation" checked={s.ejectAnim} onChange={(v: boolean) => change({ ejectAnim: v })} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <SliderField label="Eject Speed" value={Math.round(s.ejectSpeed * 100)} min={50} max={300} step={50} showValue valueSuffix="%"
-            onChange={(v: number) => change({ ejectSpeed: v / 100 })} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => { Router.CloseSideMenus(); setTimeout(() => { void playInsertAny(null, true, true); }, 450); }}>
-            Preview Eject Animation
-          </ButtonItem>
-        </PanelSectionRow>
-      </PanelSection>
-      <PanelSection title="Case & Disc/Cartridge">
-        <PanelSectionRow>
-          <NavGrid cls="c3d-seg">
-            {(["auto", ...SHAPE_IDS] as (ShapeId | "auto")[]).map((sh) => (
-              <DialogButton key={sh} className={s.shape === sh ? "on" : ""} onClick={() => change({ shape: sh })}>{SHAPE_LABELS[sh]}</DialogButton>
-            ))}
-          </NavGrid>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <div className="c3d-label">Case Thickness</div>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <NavGrid cls="c3d-seg3">
-            {([["thin", "Thin"], ["standard", "Standard"], ["thick", "Thick"]] as ["thin" | "standard" | "thick", string][]).map(([id, label]) => (
-              <DialogButton key={id} className={s.thickness === id ? "on" : ""} onClick={() => change({ thickness: id })}>{label}</DialogButton>
-            ))}
-          </NavGrid>
-        </PanelSectionRow>
-      </PanelSection>
-      <PanelSection title="Disc and Cartridge Print">
-        <PanelSectionRow>
-          <div className="c3d-label">Game Cover Style</div>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <NavGrid cls="c3d-seg">
-            {PRINT_OPTIONS.map(([id, label]) => (
-              <DialogButton key={id} className={s.insertArt === id ? "on" : ""} onClick={() => change({ insertArt: id })}>{label}</DialogButton>
-            ))}
-          </NavGrid>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <div className="c3d-label">Cartridge Art Window Color</div>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <NavGrid cls="c3d-seg3">
-            <DialogButton className={s.windowMode === "black" ? "on" : ""} onClick={() => change({ windowMode: "black" })}>Black</DialogButton>
-            <DialogButton className={s.windowMode === "white" ? "on" : ""} onClick={() => change({ windowMode: "white" })}>White</DialogButton>
-            <DialogButton className={s.windowMode === "match" ? "on" : ""} onClick={() => change({ windowMode: "match" })}>Match Cartridge</DialogButton>
-          </NavGrid>
-        </PanelSectionRow>
-      </PanelSection>
-      <PanelSection title="Effects">
-        <PanelSectionRow>
-          <NavGrid cls="c3d-seg3">
-            {(["off", "battery", "always"] as const).map((m) => (
-              <DialogButton key={m} className={s.lessMotion === m ? "on" : ""} onClick={() => change({ lessMotion: m })}>
-                {m === "off" ? "Full Motion" : m === "battery" ? "Less Battery" : "Less Motion"}
-              </DialogButton>
-            ))}
-          </NavGrid>
+          <div className="c3d-banner">Effects</div>
         </PanelSectionRow>
         <PanelSectionRow>
           <ToggleField label="Hover on Focus"
@@ -1755,8 +1647,155 @@ function Content() {
         <PanelSectionRow>
           <ToggleField label="Shadow" checked={s.shadow} onChange={(v: boolean) => change({ shadow: v })} />
         </PanelSectionRow>
+        <PanelSectionRow>
+          <div className="c3d-sub">Motion Amount</div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <NavGrid cls="c3d-seg3">
+            {(["off", "always", "battery"] as const).map((m) => (
+              <DialogButton key={m} className={s.lessMotion === m ? "on" : ""} onClick={() => change({ lessMotion: m })}>
+                {m === "off" ? "Full" : m === "battery" ? <span style={{ textAlign: "center", whiteSpace: "nowrap", fontSize: 11 }}>Less<br />(Battery Only)</span> : "Less"}
+              </DialogButton>
+            ))}
+          </NavGrid>
+        </PanelSectionRow>
       </PanelSection>
-      <PanelSection title="Tools">
+      <PanelSection>
+        <PanelSectionRow>
+          <div className="c3d-banner">Global Settings</div>
+        </PanelSectionRow>
+      </PanelSection>
+      {s.enabled && (
+      <PanelSection title="Game Cover">
+        <PanelSectionRow>
+          <ToggleField label="Frames" description="Shrinks game art slightly and adds a border matching the box's color."
+            checked={s.bandFrame} onChange={(v: boolean) => change({ bandFrame: v })} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Bands" description="Adds a colored strip along the top of the cover." checked={s.band} onChange={(v: boolean) => change({ band: v })} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Wear" description="Adds visible wear to game cases that increases with playtime." bottomSeparator={s.playWear ? "none" : "standard"}
+            checked={s.playWear} onChange={(v: boolean) => change({ playWear: v })} />
+        </PanelSectionRow>
+        {s.playWear && (
+          <PanelSectionRow>
+            <NavGrid cls="c3d-seg3" cols={2}>
+              {(["slow", "normal", "fast"] as const).map((w) => (
+                <DialogButton key={w} className={!s.wearOverride && s.wearSpeed === w ? "on" : ""} onClick={() => change({ wearSpeed: w, wearOverride: false })}>
+                  {w === "slow" ? "Wear Slowly" : w === "fast" ? "Wear Fast" : "Normal"}
+                </DialogButton>
+              ))}
+              <DialogButton className={s.wearOverride ? "on" : ""} onClick={() => change({ wearOverride: true })}>Override</DialogButton>
+            </NavGrid>
+          </PanelSectionRow>
+        )}
+        {s.playWear && s.wearOverride && (
+          <PanelSectionRow>
+            <div className="c3d-rule c3d-rule-roomy" />
+          </PanelSectionRow>
+        )}
+        {s.playWear && s.wearOverride && (
+          <PanelSectionRow>
+            <NavGrid cls="c3d-seg">
+              {WEAR_SORTED.map((w) => <DialogButton key={w} className={s.wear === w ? "on" : ""} onClick={() => change({ wear: w })}>{WEAR_LABELS[w]}</DialogButton>)}
+            </NavGrid>
+          </PanelSectionRow>
+        )}
+      </PanelSection>
+      )}
+      <PanelSection title="Case & Disc/Cartridge">
+        <PanelSectionRow>
+          <NavGrid cls="c3d-seg">
+            {(["auto", ...SHAPE_IDS] as (ShapeId | "auto")[]).map((sh) => (
+              <DialogButton key={sh} className={s.shape === sh ? "on" : ""} onClick={() => change({ shape: sh })}>{SHAPE_LABELS[sh]}</DialogButton>
+            ))}
+          </NavGrid>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <div className="c3d-label">Case Thickness</div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <NavGrid cls="c3d-seg3" cols={4}>
+            <DialogButton className={s.varyThickness ? "on" : ""} onClick={() => change({ varyThickness: true, thickness: "standard" })}>Auto</DialogButton>
+            {([["thin", "Thin"], ["standard", "Standard"], ["thick", "Thick"]] as ["thin" | "standard" | "thick", string][]).map(([id, label]) => (
+              <DialogButton key={id} className={!s.varyThickness && s.thickness === id ? "on" : ""} onClick={() => change({ varyThickness: false, thickness: id })}>{label}</DialogButton>
+            ))}
+          </NavGrid>
+        </PanelSectionRow>
+      </PanelSection>
+      <PanelSection title="Animations">
+        <PanelSectionRow>
+          <NavGrid cls="c3d-seg3" cols={2}>
+            {([["handheld", "Bottom Slot"], ["console", "Side Slot"]] as ["handheld" | "console", string][]).map(([id, label]) => (
+              <DialogButton key={id} className={s.insertTarget === id ? "on" : ""} onClick={() => change({ insertTarget: id })}>{label}</DialogButton>
+            ))}
+          </NavGrid>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <NavGrid cls="c3d-seg3" cols={2} style={{ marginTop: 10 }}>
+            {(["before", "after"] as const).map((w) => (
+              <DialogButton key={w} className={s.insertWhen === w ? "on" : ""} onClick={() => change({ insertWhen: w })}>
+                {w === "before" ? "Before Game Logo" : "After Game Logo"}
+              </DialogButton>
+            ))}
+          </NavGrid>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Sounds" checked={s.insertSound} onChange={(v: boolean) => change({ insertSound: v })} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Enable Insert Animation" checked={s.insertAnim} onChange={(v: boolean) => change({ insertAnim: v })} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <SliderField label="Insert Speed" value={Math.round(s.insertSpeed * 100)} min={50} max={300} step={25} showValue valueSuffix="%"
+            onChange={(v: number) => change({ insertSpeed: v / 100 })} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={() => { Router.CloseSideMenus(); setTimeout(() => { void playInsertAny(null, false, true); }, 450); }}>
+            Preview Insert Animation
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Enable Eject Animation" checked={s.ejectAnim} onChange={(v: boolean) => change({ ejectAnim: v })} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <SliderField label="Eject Speed" value={Math.round(s.ejectSpeed * 100)} min={50} max={300} step={25} showValue valueSuffix="%"
+            onChange={(v: number) => change({ ejectSpeed: v / 100 })} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={() => { Router.CloseSideMenus(); setTimeout(() => { void playInsertAny(null, true, true); }, 450); }}>
+            Preview Eject Animation
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <div className="c3d-sub">Disc and Cartridge Print</div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <div className="c3d-label">Game Cover Style</div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <NavGrid cls="c3d-seg">
+            {PRINT_OPTIONS.map(([id, label]) => (
+              <DialogButton key={id} className={s.insertArt === id ? "on" : ""} onClick={() => change({ insertArt: id })}>{label}</DialogButton>
+            ))}
+          </NavGrid>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <div className="c3d-label">Cartridge Art Window Color</div>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <NavGrid cls="c3d-seg3">
+            <DialogButton className={s.windowMode === "black" ? "on" : ""} onClick={() => change({ windowMode: "black" })}>Black</DialogButton>
+            <DialogButton className={s.windowMode === "white" ? "on" : ""} onClick={() => change({ windowMode: "white" })}>White</DialogButton>
+            <DialogButton className={s.windowMode === "match" ? "on" : ""} onClick={() => change({ windowMode: "match" })}>Match Cartridge</DialogButton>
+          </NavGrid>
+        </PanelSectionRow>
+      </PanelSection>
+      <PanelSection>
+        <PanelSectionRow>
+          <div className="c3d-banner">Tools</div>
+        </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={!!busy} onClick={doCheck}>{busy || "Run Self-Check"}</ButtonItem>
         </PanelSectionRow>
@@ -1775,7 +1814,7 @@ function Content() {
           <NavGrid cls="c3d-seg3">
             {(["auto", "off", "always"] as const).map((m) => (
               <DialogButton key={m} className={s.fallback === m ? "on" : ""} onClick={() => setFallback(m)}>
-                {m === "auto" ? "Fallback: Auto" : m === "off" ? "Fallback: Off" : "Fallback: Always"}
+                <span style={{ textAlign: "center" }}>Fallback:<br />{m === "auto" ? "Auto" : m === "off" ? "Off" : "Always"}</span>
               </DialogButton>
             ))}
           </NavGrid>
@@ -1801,18 +1840,35 @@ function Content() {
 }
 
 export default definePlugin(() => {
-  current = loadSettings();
-  const tripped = bootGuard();
-  if (tripped && !current.safeMode) enterSafe("The plugin did not survive three starts in a row, so it switched itself off.");
-  if (!current.safeMode) { startEngine(); scheduleFallbackChecks(); }
-  hookLifetime();
-  watchBattery();
-  timers.push(setTimeout(() => { void loadTemplatesNow(); }, 1500));
+  let gone = false;
+  const start = () => {
+    const tripped = bootGuard();
+    if (tripped && !current.safeMode) enterSafe("The plugin did not survive three starts in a row, so it switched itself off.");
+    if (!current.safeMode) { startEngine(); scheduleFallbackChecks(); }
+    hookLifetime();
+    watchBattery();
+    timers.push(setTimeout(() => { void loadTemplatesNow(); }, 1500));
+    void be(() => cGetSafe(), 5000).then((fileSafe) => {
+      if (fileSafe === true && !current.safeMode) enterSafe("The safe-mode file was found (SAFE_MODE).");
+      else if (fileSafe === false && current.safeMode) void be(() => cSetSafe(true));
+    });
+    notify();
+  };
   routerHook.addRoute(PAGE, CasesPage);
-  void be(() => cGetSafe(), 5000).then((fileSafe) => {
-    if (fileSafe === true && !current.safeMode) enterSafe("The safe-mode file was found (SAFE_MODE).");
-    else if (fileSafe === false && current.safeMode) void be(() => cSetSafe(true));
-  });
+  void (async () => {
+    let started = false;
+    // keeps trying; after a few failures the cases start with the defaults, and nothing is written until a read works
+    for (let i = 0; !gone; i++) {
+      const ok = await readStored();
+      if (gone) return;
+      if (ok) break;
+      if (i === 4) { started = true; start(); }
+      await new Promise((res) => setTimeout(res, i < 5 ? 1000 : 10000));
+    }
+    if (gone) return;
+    if (!started) start();
+    else { if (engine) engine.update(forEngine(current)); if (fb.active) schedulePush(); notify(); }
+  })();
   const guard = setInterval(guardTick, 10000);
   return {
     name: "3D Game Cases",
@@ -1820,6 +1876,8 @@ export default definePlugin(() => {
     content: <Content />,
     icon: <CubeIcon />,
     onDismount() {
+      gone = true;
+      flushSave();
       routerHook.removeRoute(PAGE);
       unhookLifetime();
       clearInterval(guard);

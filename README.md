@@ -31,7 +31,7 @@
 | 🎮 **3D cases** | The game you're on turns into a 3D case with a spine, top and back. Everything else stays flat and calm. |
 | 🎨 **Console looks** | 21 presets (PS1–PS5, PSP, Xbox, Xbox 360, Sega, PC big box, parody consoles…) plus your own colours. |
 | 🗂️ **Per game and per collection** | Give any game or a whole collection its own look. Bulk-assign many games at once. Looks can also be guessed from collection names. |
-| 📦 **Case shapes** | Keepcase, cartridge case, jewel case or big box, chosen automatically by the look or set by you. |
+| 📦 **Case shapes** | DVD case or console cartridge cases, chosen automatically by the look or set by you. |
 | 🧽 **Wear** | Mint, sealed, scuffed, worn, battered, sun-faded or rental. Set by hand, per collection, or let it follow your playtime. |
 | 💿 **Launch animation** | Press Play and the case opens, the disc printed with the game's art goes into the slot, with sounds. Before or after Steam's game logo. |
 | 🫳 **Feels physical** | Smooth turn in and out, a gentle float, a foil shine, a pick-up when you open a game, and neighbours that lean away like books on a shelf. |

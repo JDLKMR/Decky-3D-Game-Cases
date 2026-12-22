@@ -1,6 +1,7 @@
 # 3D Game Cases: optional background part.
 # The panel and the 3D effect do NOT depend on this file. It only provides:
 #   - saving a report to ~/Downloads (for "it doesn't work" cases)
+#   - the user's settings file (settings.json), so clearing Steam's browser data cannot wipe them
 #   - the safe-mode file (survives even if browser storage is wiped)
 #   - fallback injection through Steam's debug port when the plugin cannot reach the library window itself
 # Only modules known to exist in Decky's bundled Python are imported at the top.
@@ -125,6 +126,35 @@ def pick_library_targets(tabs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def safe_json(text: str) -> str:
     """Re-serialise JSON that came from the panel, so only data (never code) can reach the page."""
     return json.dumps(json.loads(text), separators=(",", ":"))
+
+
+def read_settings_file(folder: str) -> str:
+    """The saved settings as text, or "" when there are none. A damaged file is set aside, not overwritten."""
+    path = os.path.join(folder, "settings.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        return ""
+    try:
+        if isinstance(json.loads(text), dict):
+            return text
+    except ValueError:
+        pass
+    os.replace(path, path + ".bad")
+    return ""
+
+
+def write_settings_file(folder: str, text: str) -> None:
+    if not isinstance(json.loads(text), dict):
+        raise ValueError("settings must be an object")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "settings.json")
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".tmp", path)
 
 
 # ---------- minimal WebSocket client for the debugger (no extra modules) ----------
@@ -264,6 +294,22 @@ class Plugin:
             return True
         except OSError as e:
             log.error("safe mode file: %s" % e)
+            return False
+
+    # ----- settings file -----
+    async def load_settings(self) -> Dict[str, Any]:
+        try:
+            return {"ok": True, "text": read_settings_file(decky.DECKY_PLUGIN_SETTINGS_DIR)}
+        except Exception as e:
+            log.error("load_settings: %s" % e)
+            return {"ok": False, "text": ""}
+
+    async def save_settings(self, text: str) -> bool:
+        try:
+            write_settings_file(decky.DECKY_PLUGIN_SETTINGS_DIR, text)
+            return True
+        except Exception as e:
+            log.error("save_settings: %s" % e)
             return False
 
     # ----- template pictures (frames) from a folder -----
