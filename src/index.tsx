@@ -10,6 +10,7 @@ import {
   ART_Y_MAX, ART_Y_MIN, LOGO_POS_IDS, LOGO_POS_LABELS, loadTemplates, dropBrowserSettings, sanitize, lookForIds, mediaColorOf, mediaGeom, normId, paletteFor, registerTemplates, styleLabel, templateIds, wearCss,
 } from "./engine";
 import { LaunchGate } from "./launch";
+import { patchGameMenu } from "./contextMenu";
 
 const PAGE = "/sanso-3d-cases";
 
@@ -206,7 +207,7 @@ function allGames(): GameInfo[] {
   return out;
 }
 
-const VERSION = "1.12.4";
+const VERSION = "1.12.6";
 const lifeStats = { api: false, events: 0, last: 0, actions: 0 };
 
 // ---------- optional background part (reports, fallback injection, safe-mode file) ----------
@@ -1247,8 +1248,16 @@ const MAX_PRESETS = 24;
 type PageTab = "games" | "collections" | "presets";
 
 // where you were on the page, kept while you are inside a game's, collection's or preset's settings, so Back (or B) returns to the same tab, search and row
-const nav: { tab: PageTab; q: string; focus: string | null; uninstalled: boolean; changed: boolean; colls: string[] } = { tab: "games", q: "", focus: null, uninstalled: false, changed: false, colls: [] };
+const nav: { tab: PageTab; q: string; focus: string | null; uninstalled: boolean; changed: boolean; colls: string[]; direct: Target | null } = { tab: "games", q: "", focus: null, uninstalled: false, changed: false, colls: [], direct: null };
 const keyClass = (k: string) => "c3d-key-" + k.replace(/[^A-Za-z0-9_-]/g, "_");
+
+// "Edit Case..." in a game's context menu: the page opens on that game's settings, and Back returns to where the menu was
+function editGameCase(appid: number): void {
+  const id = normId(appid);
+  if (!id) return;
+  nav.direct = { kind: "game", id, name: appName(id) || "This game" };
+  Navigation.Navigate(PAGE);
+}
 
 // ---- focus ----
 // Steam starts every page with nothing focused (and a page that was just drawn over another one has lost the focus it had), so the pages
@@ -1336,7 +1345,7 @@ function CasesPage() {
   const [collOpen, setCollOpen] = useState(false); // the list of collections to filter the games by
   const [q, setQState] = useState(nav.q);
   const setQ = (x: string) => { nav.q = x; setQState(x); };
-  const [target, setTarget] = useState<Target | null>(null);
+  const [target, setTarget] = useState<Target | null>(nav.direct);
   const [presetId, setPresetId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
@@ -1364,7 +1373,7 @@ function CasesPage() {
   const openPreset = (id: string) => { nav.focus = "preset:" + id; setPresetId(id); };
   useEffect(() => { if (!target && !presetId) restoreFocus(); }, [target, presetId]);
   const patch = (p: OvPatch) => { if (target) commit(patchSettings(s, target, p)); };
-  const closeTarget = () => { if (target && target.kind === "bulk") { setSel([]); setSelecting(false); } setTarget(null); };
+  const closeTarget = () => { if (nav.direct) { nav.direct = null; Navigation.NavigateBack(); return; } if (target && target.kind === "bulk") { setSel([]); setSelecting(false); } setTarget(null); };
   const addPreset = () => {
     if (s.customs.length >= MAX_PRESETS) return;
     const id = Math.random().toString(36).slice(2, 8);
@@ -1586,9 +1595,12 @@ function Content() {
           <ToggleField label="Enabled" checked={s.enabled} onChange={(v: boolean) => change({ enabled: v })} />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem layout="below" description={`Default: ${styleLabel(s, s.color)}`} onClick={() => { nav.tab = "games"; nav.q = ""; nav.focus = null; nav.uninstalled = false; nav.changed = false; nav.colls = []; Router.CloseSideMenus(); Navigation.Navigate(PAGE); }}>
+          <ButtonItem layout="below" description={`Default: ${styleLabel(s, s.color)}`} onClick={() => { nav.tab = "games"; nav.q = ""; nav.focus = null; nav.uninstalled = false; nav.changed = false; nav.colls = []; nav.direct = null; Router.CloseSideMenus(); Navigation.Navigate(PAGE); }}>
             Configuration
           </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField label="Context Menu Option" checked={s.contextMenu} onChange={(v: boolean) => change({ contextMenu: v })} />
         </PanelSectionRow>
       </PanelSection>
       <PanelSection>
@@ -1855,6 +1867,8 @@ export default definePlugin(() => {
     notify();
   };
   routerHook.addRoute(PAGE, CasesPage);
+  let unpatchMenu = () => {};
+  try { unpatchMenu = patchGameMenu(editGameCase, () => current.contextMenu && !current.safeMode); } catch (e) { console.warn("[3D Game Cases] context menu patch failed", e); }
   void (async () => {
     let started = false;
     // keeps trying; after a few failures the cases start with the defaults, and nothing is written until a read works
@@ -1878,6 +1892,7 @@ export default definePlugin(() => {
     onDismount() {
       gone = true;
       flushSave();
+      unpatchMenu();
       routerHook.removeRoute(PAGE);
       unhookLifetime();
       clearInterval(guard);

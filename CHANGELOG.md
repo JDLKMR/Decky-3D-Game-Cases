@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.12.6
+Update from 1.12.5: install the new zip the same way as before. Your settings are kept.
+
+### Game context menu
+- New **Edit Case...** entry (Start on Home or in the library, or the gear button on a game’s page) opens that game’s settings. **Back** returns to where you were.
+- New **Context Menu Option** toggle under **Configuration** in the panel turns the entry on or off (on by default). Safe Mode hides it too.
+
 ## 1.12.5
 Update from 1.12.4: install the new zip the same way as before. Your settings are moved to the new settings file on first start.
 

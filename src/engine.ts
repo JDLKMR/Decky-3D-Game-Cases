@@ -380,6 +380,7 @@ export interface Settings {
   fallback: "auto" | "off" | "always";   // inject through Steam's debug port when the library window can't be reached
   safeMode: boolean;                     // everything off
   checkedOnce: boolean;                  // the first-run self-check has been run
+  contextMenu: boolean;                  // "Edit Case..." in a game's context menu
   shine: boolean;                        // light sweep when a game pops out
   sleeve: boolean;                       // rounded case with a clear plastic sleeve edge
   pickup: boolean;                       // quick lift when you open a game
@@ -408,7 +409,7 @@ export const SCHEMA = 5;
 export const DEFAULTS: Settings = {
   schema: SCHEMA, enabled: true, angle: 32, depth: 18, thickness: "standard", color: DEFAULT_PRESET, gloss: true, shadow: true, band: false, bandFrame: true, varyThickness: true,
   spineTitle: false, float: true, idleTilt: 0, shape: "auto", neighborLean: 9, nbPause: false, insertSpeed: 1, ejectSpeed: 1, insertArt: "logo",
-  wear: "none", playWear: false, wearOverride: false, wearSpeed: "normal", insertAnim: true, insertTarget: "handheld", windowMode: "black", fallback: "auto", safeMode: false, checkedOnce: false,
+  wear: "none", playWear: false, wearOverride: false, wearSpeed: "normal", insertAnim: true, insertTarget: "handheld", windowMode: "black", fallback: "auto", safeMode: false, checkedOnce: false, contextMenu: true,
   shine: true, sleeve: true, pickup: true, neighbors: true, speed: "normal", insertSound: true, insertWhen: "before",
   ejectAnim: true, lessMotion: "off", customs: [], gameOv: {}, collOv: {},
 };
@@ -595,6 +596,7 @@ export function sanitize(x: any): Settings {
     fallback: x.fallback === "off" || x.fallback === "always" ? x.fallback : "auto",
     safeMode: b(x.safeMode, false),
     checkedOnce: b(x.checkedOnce, false),
+    contextMenu: b(x.contextMenu, DEFAULTS.contextMenu),
     shine: b(x.shine, DEFAULTS.shine),
     sleeve: b(x.sleeve, DEFAULTS.sleeve),
     pickup: b(x.pickup, DEFAULTS.pickup),
