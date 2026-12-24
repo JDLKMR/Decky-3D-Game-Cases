@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.0.0
+- **Preview Insert Animation** and **Preview Eject Animation** now keep the Quick Access menu open, and play to its left.
+- On a game's page, the previews play that game's animation.
+- The screen no longer jolts as the disc or cartridge clicks in, which also removes the thin line that flashed across the top.
+- The animated front cover only has its gloss and light edge when Plastic Gloss is on.
+- A game's insert animation can be played again without playing another game's first.
+- A game's Preset page names its collection's preset as the Automatic one.
+- The sides of the editor preview follow the corner rounding.
+- Covers without a frame now follow the case's corner rounding in the library.
+- The insert/eject animation no longer draws a light line around the front cover, and its glint only plays with Foil Shine on Focus turned on.
+- New Case Corner Rounding slider, 1 px per step from square corners up to 6 px rounder than the case's own.
+- The Switch 2 preset now has a transparent case.
+- Corner rounding now comes in three amounts: old boxes and PS1 (sharpest), opaque cases, then transparent cases (roundest).
+- The PS1/PS3 preset is split into PS1 and PS3. The Xbox preset now has an opaque case.
+- The sides and back of the case in the animation now have the same rounded corners as the front cover.
+- The insert/eject animation now shows the frame and band on the front cover.
+- The insert/eject animation and interior preview now use the case's own thickness, and the tray meets the spine.
+- Less of the front art shows through the inside of a transparent cover.
+- A transparent case with a frame now has a see-through frame to match (the band and spine color stay solid).
+Update from 1.12.6: install the new zip the same way as before. Your settings are kept.
+
+- New **Case Opacity** setting (**Automatic**, **Opaque**, **Transparent**) below **Band Color**. **PS1/PS3**, **PS4**, **PS5**, **Xbox**, **Xbox 360**, **Xbox One/Series** and **Switch** have transparent cases; the rest are opaque. A transparent case also shows its cover through from behind while open. This replaces **Crystal (see-through)**.
+- Your own presets and **Default Preset** now have the same settings page as games and collections. A new preset's **Automatic** follows the **Default Preset**. Existing presets are converted.
+- The case interior in the preview sits a little further left.
+- Fixed: only 12 of your own presets (of 24) were kept after a restart.
+- Fixed: changing only the spine color did not always redraw covers already on screen.
+- **Logo Position** (game and collection settings) now moves the logo horizontally and vertically and grows or shrinks it, on discs and cartridges.
+- **Cover Art Position** has **Zoom** and horizontal position sliders for cartridges.
+- Settings are reordered into **Appearance** and **3D & Animation**.
+- **Disc/Cartridge Print** (and the panel’s **Disc and Cartridge Print** heading) is now **Game Print**, **Game Logo Timing** is **Launch Timing** and **Slot** is **Slot Position**.
+- **Art Window Color** shows only when the game print is **Logo** or **None**.
+- In a game's or collection's settings, every setting now starts folded, including ones you have changed. The row still shows the current choice.
+- With several games selected, the preview shows the first one's cover and logo, and the controls show its settings. Changes still apply to all selected games.
+- Fixed: with several games selected, the **Lightness** slider of **Case Color** and **Spine Color** moved on its own, and other sliders jumped back to their starting values.
+- Panel: **Global Settings** now comes above **Effects**.
+- The preview in a game's or collection's settings has an **Overrides** column listing what is set for it.
+- In a game's settings preview, an animated cover plays on the front of the case. The disc or cartridge shows the first frame of an animated cover or logo.
+- The insert and eject animations now also use the first frame of an animated cover on the front of the case.
+- Overrides, in the preview and in the Games and Collections lists, are listed in the same order as the settings.
+- Games tab, **Select Multiple**: new **Deselect all** button, and **Choose a preset or settings for** is now **Choose settings for**.
+
 ## 1.12.6
 Update from 1.12.5: install the new zip the same way as before. Your settings are kept.
 

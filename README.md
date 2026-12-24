@@ -90,7 +90,7 @@ Open the **Quick Access menu (•••) → Finally 3D Game Cases**.
 
 The parody consoles (**Secret Console**, **PlayCube**, **Wee**, **Wee Too**) can be renamed to anything you like under *Colours → Console names*. Collections whose name contains one of those names get that look automatically.
 
-Make your own looks under *Colours → My colours*: pick a colour, strength, light or dark, a crystal (see-through) finish and a case shape.
+Make your own presets under *Presets → New Preset*. A preset has the same settings as a game or collection, including case color, opacity and shape; anything left on Automatic follows the Default Preset.
 
 ### Shapes
 

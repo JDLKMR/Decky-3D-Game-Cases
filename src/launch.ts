@@ -3,7 +3,7 @@
 // process exists. Steam Cloud sync (or a cloud conflict dialog that restarts the action) can put a long time between
 // them, so the old fixed window (15 s) let a later report play the animation a second time.
 export class LaunchGate {
-  private cur: { key: string; action: string; t: number; running: boolean } | null = null;
+  private cur: { key: string; action: string; t: number; running: boolean; ended?: number } | null = null;
   static readonly REPRESS_MS = 60 * 1000;     // a new Play action for the same game this soon, before it runs: same launch
   static readonly MAX_MS = 15 * 60 * 1000;    // a launch that never ran or exited is forgotten after this
 
@@ -17,10 +17,15 @@ export class LaunchGate {
       const c = this.cur!;
       if (id !== "" && id === c.action) return false;                          // the same action reported again
       if (c.running) return false;                                             // already in the game
-      if (now - c.t < LaunchGate.REPRESS_MS) { c.action = id || c.action; return false; } // restarted after cloud sync
+      const over = !!c.ended && now - c.ended > 2000;                          // that launch was given up on: this is a new Play
+      if (!over && now - c.t < LaunchGate.REPRESS_MS) { c.action = id || c.action; c.ended = 0; return false; } // restarted after cloud sync
     }
     this.cur = { key, action: id, t: now, running: false };
     return true;
+  }
+  /** Steam finished with a game action (launched, cancelled or failed). */
+  onEnd(action: any, now: number): void {
+    if (this.cur && this.cur.action !== "" && String(action) === this.cur.action) this.cur.ended = now;
   }
   /** The game process is running: only a launch that was not seen yet plays the animation. */
   onRunning(key: string, now: number): boolean {
