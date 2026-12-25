@@ -208,7 +208,7 @@ function allGames(): GameInfo[] {
   return out;
 }
 
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 const lifeStats = { api: false, events: 0, last: 0, actions: 0 };
 
 // ---------- optional background part (reports, fallback injection, safe-mode file) ----------
@@ -459,6 +459,7 @@ let lifeHandle: any = null;
 let actionHandle: any = null;
 let taskHandle: any = null;
 let endHandle: any = null;
+let lastKey = ""; // the game of the latest Play
 const gate = new LaunchGate(); // one animation per launch, however often Steam reports it
 // games running right now: while any runs, the plugin sleeps (no page watching, timers or animations)
 const runningGames = new Set<string>();
@@ -516,6 +517,11 @@ async function refreshAny(): Promise<void> {
   else if (fb.active) await fallbackCall("setData", JSON.stringify(buildData()));
 }
 
+function startInsert(key: string): void {
+  if (lookForIds(current, key, provider.collectionsOf(key)).when === "after") schedulePending(key);
+  else void playInsertAny(key);
+}
+
 function hookLifetime(): void {
   try {
     const sc: any = (window as any).SteamClient;
@@ -536,7 +542,7 @@ function hookLifetime(): void {
           setTimeout(updateSleep, 3500);
         }
         else {
-          if (key) { runningGames.delete(key); updateSleep(); gate.onExit(key); scheduleEject(key); }
+          if (key) { runningGames.delete(key); updateSleep(); if (gate.onExit(key, Date.now())) scheduleEject(key); }
           void refreshAny();
         }
       } catch (e) { /* never let a notification break Steam */ }
@@ -555,14 +561,16 @@ function hookLifetime(): void {
           if (typeof action === "string" && action.indexOf("Launch") < 0) return; // installs, uninstalls...
           const key = normId(gameId);
           if (!key) return;
+          lastKey = key;
           if (!gate.onAction(key, actionId, Date.now())) return; // this launch already had its animation
-          if (lookForIds(current, key, provider.collectionsOf(key)).when === "after") schedulePending(key);
-          else void playInsertAny(key);
+          startInsert(key);
         } catch (e) { /* never let a notification break Steam */ }
       });
     }
     const regEnd = sc && sc.Apps && sc.Apps.RegisterForGameActionEnd;
-    if (regEnd) endHandle = regEnd.call(sc.Apps, (actionId: any) => { try { gate.onEnd(actionId, Date.now()); } catch (e) { /* ignore */ } });
+    if (regEnd) endHandle = regEnd.call(sc.Apps, (actionId: any) => {
+      try { if (gate.onEnd(actionId, Date.now()) && lastKey) startInsert(lastKey); } catch (e) { /* ignore */ }
+    });
     // "after the logo": Steam shows the game logo first; the animation follows once the logo has had its moment,
     // and at the latest when Steam starts waiting for the game window (the little Steam loading animation comes next).
     const regTask = sc && sc.Apps && sc.Apps.RegisterForGameActionTaskChange;

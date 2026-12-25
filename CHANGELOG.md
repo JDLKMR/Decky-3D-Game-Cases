@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+- Launching the same game again after a launch that never opened now replays the insert animation 15 seconds after Steam gives up on that launch, instead of 2.
+- With a launch menu from another plugin (such as Launch Manager), the insert animation plays once, when Play is pressed, and not again after the choice.
+
 ## 2.0.0
 - **Preview Insert Animation** and **Preview Eject Animation** now keep the Quick Access menu open, and play to its left.
 - On a game's page, the previews play that game's animation.
