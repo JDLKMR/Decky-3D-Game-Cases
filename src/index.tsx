@@ -3,7 +3,7 @@ import {
   ButtonItem, DialogButton, Focusable, Navigation, PanelSection, PanelSectionRow, Router, SliderField, staticClasses,
   Tabs, TextField, ToggleField,
 } from "@decky/ui";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CART_PRESET_IDS, COLOR_PRESETS, OV_KEYS, THICK_MAX, thicknessName, WEAR_SORTED, THICK_MIN, CORNER_MAX, DISC_PRESET_IDS, HslColor, ItemOv, Look, CheckLine, CustomColor, DEFAULTS, Engine, InsertArt, Provider,
   SHAPE_IDS, SHAPE_LABELS, Settings, ShapeId, StyleId, WEAR_LABELS, TEMPLATES, TemplateIn, autoWindowColor, whiteWindowColor, buildInteriorPreview, buildMedia, resolvePreset, caseColorOf, spineColorOf, MAX_PRESETS, DEFAULT_PRESET, cssToHsl, loadSettings, withLessMotion,
@@ -1622,9 +1622,39 @@ function CasesPage() {
 
 // ---------- Quick Access panel ----------
 
+// True when the panel was removed because the menu closed, not because you left the plugin
+let keepPlace = false;
+
+/** Puts the panel at the top when it's opened from the plugin list, and holds it
+ *  there while it settles. Reopening the menu, or `skip`, leaves it alone. */
+function holdPanelAtTop(from: Element | null, skip = false): () => void {
+  const parents: HTMLElement[] = [];
+  for (let el = from?.parentElement; el; el = el.parentElement) parents.push(el);
+  // Decky's wrapper around a plugin's panel: it stays when only the menu closes
+  const wrapper = parents.find((el) => el.style.paddingTop === "16px");
+  const remember = () => {
+    setTimeout(() => (keepPlace = !!wrapper?.isConnected));
+  };
+  if (skip || keepPlace) return remember;
+  const toTop = () => parents.forEach((el) => { if (el.scrollTop > 0) el.scrollTop = 0; });
+  const stop = () => parents.forEach((el) => el.removeEventListener("scroll", toTop));
+  toTop();
+  parents.forEach((el) => el.addEventListener("scroll", toTop));
+  const timers = [50, 150, 350].map((ms) => setTimeout(toTop, ms));
+  timers.push(setTimeout(stop, 400));
+  return () => {
+    timers.forEach(clearTimeout);
+    stop();
+    remember();
+  };
+}
+
 function Content() {
   const previewIns = useRef(null) as { current: HTMLDivElement | null }, previewEj = useRef(null) as { current: HTMLDivElement | null };
   const s = useSettings();
+  // Opened from the plugin list: start at the top. Reopening the menu keeps your place.
+  const topRef = useRef(null) as { current: HTMLDivElement | null };
+  useLayoutEffect(() => holdPanelAtTop(topRef.current), []);
   const [lines, setLines] = useState<string[]>([]);
   const [info, setInfo] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
@@ -1658,7 +1688,7 @@ function Content() {
     let reason = "";
     try { reason = window.localStorage.getItem(REASON_KEY) || ""; } catch (e) { /* ignore */ }
     return (
-      <div>
+      <div ref={topRef}>
         <style>{CSS}</style>
         <PanelSection title="Safe mode is ON">
           <PanelSectionRow>
@@ -1678,7 +1708,7 @@ function Content() {
   const fbText = fb.active ? `Fallback injection active (${fb.targets} window).` : fb.error ? `Fallback not running: ${fb.error}.` : s.fallback === "off" ? "Fallback is off." : "Fallback standby (starts only if the library window cannot be reached).";
 
   return (
-    <div>
+    <div ref={topRef}>
       <style>{CSS}</style>
       <PanelSection>
         <PanelSectionRow>

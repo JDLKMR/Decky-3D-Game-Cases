@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.0.1
+- The menu panel starts at the top when opened from the plugin list, and keeps your place when the Quick Access menu is reopened.
 - Launching the same game again after a launch that never opened now replays the insert animation 15 seconds after Steam gives up on that launch, instead of 2.
 - With a launch menu from another plugin (such as Launch Manager), the insert animation plays once, when Play is pressed, and not again after the choice.
 
