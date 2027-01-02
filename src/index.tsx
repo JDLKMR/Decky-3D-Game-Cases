@@ -522,7 +522,20 @@ function startInsert(key: string): void {
   else void playInsertAny(key);
 }
 
+// Launch Manager holds a launch for its prompt before Steam starts it, so no game action reports it yet
+function onHeldLaunch(e: Event): void {
+  try {
+    if (current.safeMode) return;
+    const key = normId((e as CustomEvent).detail?.gameId);
+    if (!key) return;
+    lastKey = key;
+    gate.onHeld(key, Date.now());
+    startInsert(key);
+  } catch (err) { /* never let a notification break Steam */ }
+}
+
 function hookLifetime(): void {
+  window.addEventListener("launch-manager:held", onHeldLaunch);
   try {
     const sc: any = (window as any).SteamClient;
     const reg = sc && sc.GameSessions && sc.GameSessions.RegisterForAppLifetimeNotifications;
@@ -586,6 +599,7 @@ function hookLifetime(): void {
   } catch (e) { /* not available */ }
 }
 function unhookLifetime(): void {
+  window.removeEventListener("launch-manager:held", onHeldLaunch);
   try { if (lifeHandle && typeof lifeHandle.unregister === "function") lifeHandle.unregister(); } catch (e) { /* ignore */ }
   try { if (actionHandle && typeof actionHandle.unregister === "function") actionHandle.unregister(); } catch (e) { /* ignore */ }
   try { if (taskHandle && typeof taskHandle.unregister === "function") taskHandle.unregister(); } catch (e) { /* ignore */ }

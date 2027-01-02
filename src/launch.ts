@@ -27,6 +27,10 @@ export class LaunchGate {
     this.cur = { key, action: id, t: now, running: false };
     return true;
   }
+  /** Another plugin is holding this launch before Steam starts it: the next action is its follow-up. */
+  onHeld(key: string, now: number): void {
+    this.cur = { key, action: "", t: now, running: false, cut: true };
+  }
   /** Steam finished with a game action (launched, cancelled or failed). */
   /** Returns true if the animation should play now. */
   onEnd(action: any, now: number): boolean {
